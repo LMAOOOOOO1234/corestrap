@@ -164,7 +164,7 @@
         <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
             <StackPanel>
                 <TextBlock Text="Images and wallpapers" FontSize="16" FontWeight="Medium" />
-                <TextBlock Text="PNG files. Images open in your default image viewer; wallpapers are applied as the Windows desktop background. Maximum 25 MB."
+                <TextBlock Text="PNG, JPG, JPEG, GIF, or BMP files. Images open in your default image viewer; wallpapers are PNG and are applied as the Windows desktop background. Maximum 25 MB."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
                 <TextBlock Text="Commands: DownloadAndOpenImage, DownloadWallpaper" FontSize="12" Margin="0,6,0,0" />
             </StackPanel>
@@ -191,7 +191,7 @@
         <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
             <StackPanel>
                 <TextBlock Text="Audio" FontSize="16" FontWeight="Medium" />
-                <TextBlock Text="MP3 files. Opens in your default audio player after validation. Maximum 30 MB."
+                <TextBlock Text="MP3, WAV, OGG, or FLAC files. Opens in your default audio player after validation. Maximum 30 MB."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
                 <TextBlock Text="Command: DownloadAndOpenAudio" FontSize="12" Margin="0,6,0,0" />
             </StackPanel>
