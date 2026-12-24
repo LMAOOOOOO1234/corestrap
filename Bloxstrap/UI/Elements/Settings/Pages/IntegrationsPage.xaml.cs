@@ -1,5 +1,10 @@
-﻿using System.Windows.Controls;
+﻿using System;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
 
+using Bloxstrap.RobloxInterfaces;
 using Bloxstrap.UI.ViewModels.Settings;
 
 namespace Bloxstrap.UI.Elements.Settings.Pages
@@ -9,10 +14,77 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
     /// </summary>
     public partial class IntegrationsPage
     {
+        private bool _loadingDesktopSettings = true;
+
+        private readonly string _desktopActionsDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Corestrap",
+            "DesktopActions");
+
         public IntegrationsPage()
         {
             DataContext = new IntegrationsViewModel();
             InitializeComponent();
+
+            EnableDesktopRpcCheckBox.IsChecked = App.Settings.Prop.EnableDesktopActionsRPC;
+            SkipAssetConfirmationCheckBox.IsChecked = App.Settings.Prop.SkipDesktopAssetConfirmation;
+            _loadingDesktopSettings = false;
+        }
+
+        private void DesktopRpcSetting_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingDesktopSettings)
+                return;
+
+            App.Settings.Prop.EnableDesktopActionsRPC = EnableDesktopRpcCheckBox.IsChecked == true;
+            App.Settings.Save();
+        }
+
+        private void SkipAssetConfirmationSetting_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingDesktopSettings)
+                return;
+
+            App.Settings.Prop.SkipDesktopAssetConfirmation = SkipAssetConfirmationCheckBox.IsChecked == true;
+            App.Settings.Save();
+        }
+
+        private void OpenAssetCatalog_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                DesktopAssetManager.EnsureCatalogExists();
+                string catalogPath = Path.Combine(_desktopActionsDirectory, "assets.json");
+
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "notepad.exe",
+                    Arguments = "\"" + catalogPath + "\"",
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                Frontend.ShowMessageBox($"Could not open the asset catalog: {ex.Message}", MessageBoxImage.Error, MessageBoxButton.OK);
+            }
+        }
+
+        private void OpenAssetFolder_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Directory.CreateDirectory(_desktopActionsDirectory);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = "\"" + _desktopActionsDirectory + "\"",
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                Frontend.ShowMessageBox($"Could not open the asset folder: {ex.Message}", MessageBoxImage.Error, MessageBoxButton.OK);
+            }
         }
 
         public void CustomIntegrationSelection(object sender, SelectionChangedEventArgs e)
