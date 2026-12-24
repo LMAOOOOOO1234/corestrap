@@ -199,9 +199,12 @@
 
         <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
             <StackPanel>
-                <TextBlock Text="Executables and scripts" FontSize="16" FontWeight="Medium" />
-                <TextBlock Text="Not supported. EXE, MSI, BAT, CMD, PowerShell scripts and other runnable downloads are rejected and are never launched by Desktop Actions."
+                <TextBlock Text="Installers" FontSize="16" FontWeight="Medium" />
+                <TextBlock Text="EXE and MSI downloads only. Every installer requires a SHA-256 checksum and an explicit confirmation, even when media confirmations are disabled. Files are saved in Installers and are never launched automatically."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                <TextBlock Text="Command: DownloadInstaller" FontSize="12" Margin="0,6,0,0" />
+                <TextBlock Text="BAT, CMD, PowerShell scripts and other runnable file types remain unsupported."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,6,0,0" />
             </StackPanel>
         </Border>
 
