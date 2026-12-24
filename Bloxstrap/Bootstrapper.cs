@@ -635,14 +635,7 @@ namespace Bloxstrap
             else
             {
                 App.Logger.WriteLine(LOG_IDENT, $"Got log file as {logFileName}");
-
-                if (_launchMode == LaunchMode.Player)
-                {
-                    BloxstrapRpcReader.IsEnabled = App.Settings.Prop.EnableBloxstrapRPC;
-                    BloxstrapRpcReader.Start(logFileName, _appPid);
-                    App.Logger.WriteLine(LOG_IDENT, $"Started BloxstrapRPC reader for Roblox PID {_appPid} (enabled: {BloxstrapRpcReader.IsEnabled})");
-                }
-            }
+}
 
             _mutex?.ReleaseAsync();
 
@@ -680,7 +673,7 @@ namespace Bloxstrap
                     autoclosePids.Add(pid);
             }
 
-            if (App.Settings.Prop.EnableActivityTracking || App.LaunchSettings.TestModeFlag.Active || autoclosePids.Any())
+            if (App.Settings.Prop.EnableActivityTracking || App.Settings.Prop.EnableBloxstrapRPC || App.LaunchSettings.TestModeFlag.Active || autoclosePids.Any())
             {
                 using var ipl = new InterProcessLock("Watcher", TimeSpan.FromSeconds(5));
 
