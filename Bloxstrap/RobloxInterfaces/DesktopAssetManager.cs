@@ -85,7 +85,7 @@ namespace Bloxstrap.RobloxInterfaces
       ""type"": ""installer"",
       ""fileName"": ""example-installer.exe"",
       ""url"": ""https://example.com/example-installer.exe"",
-      ""sha256"": ""REPLACE_WITH_64_CHARACTER_SHA256"",
+      ""sha256"": """",
       ""enabled"": false
     },
     {
@@ -93,7 +93,7 @@ namespace Bloxstrap.RobloxInterfaces
       ""type"": ""installer"",
       ""fileName"": ""example-installer.msi"",
       ""url"": ""https://example.com/example-installer.msi"",
-      ""sha256"": ""REPLACE_WITH_64_CHARACTER_SHA256"",
+      ""sha256"": """",
       ""enabled"": false
     }
   ]
@@ -109,7 +109,7 @@ Each entry uses:
 - type: wallpaper, image, video, text, audio, or installer
 - fileName: a simple file name matching its type (.png, .jpg, .mp4, .txt, .mp3, .exe, or .msi)
 - url: a direct HTTPS URL to the file (redirects are not followed)
-- sha256: optional 64-character SHA-256 checksum for media; REQUIRED for installer files
+- sha256: optional 64-character SHA-256 checksum; when provided, it is verified after download
 - enabled: set to true to allow the ID to be requested
 
 Asset types and limits:
@@ -118,7 +118,7 @@ Asset types and limits:
 - video: MP4, up to 95 MiB; opens it with the default video player
 - text: UTF-8 TXT, up to 1 MiB; opens it with the default text editor
 - audio: MP3, WAV, OGG, or FLAC, up to 30 MB; opens it with the default audio player
-- installer: EXE or MSI, up to 100 MiB; downloads only and never runs it
+- installer: EXE or MSI, up to 100 MiB; requires confirmation to download and a separate confirmation to launch
 
 Files are saved under separate Wallpapers, Images, Videos, Text, Audio, and Installers folders.
 Existing files are never overwritten. Downloads are validated before they are opened or saved.
@@ -127,10 +127,11 @@ confirmation is always required. Any experience in the current session can reque
 enabled catalog asset.
 
 Installer downloads always require a user confirmation, even when media confirmation is disabled.
-Installer entries must have a valid 64-character SHA-256 checksum. EXE and MSI files are
-saved under Installers and are NOT opened or executed by Corestrap. Verify and run them
-manually only when you trust their publisher and source. Scripts and other runnable file
-types are not supported.
+SHA-256 is optional for installer entries; when a checksum is supplied, Corestrap verifies it.
+EXE and MSI files are checked for their expected file signatures. After downloading, Corestrap
+asks for a separate confirmation before launching the installer. Running installers can make
+changes to your PC, so only approve files whose publisher and source you trust. Scripts and
+other runnable file types are not supported.
 The Roblox experience can request an ID only; it cannot provide a URL, file name, or path.
 
 Example Roblox calls:
@@ -235,19 +236,19 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                     "video" => "download this MP4 and open it with your default video player",
                     "text" => "download this TXT file and open it with your default text editor",
                     "audio" => "download this audio file and open it with your default audio player",
-                    "installer" => "download this installer file without running it",
+                    "installer" => "download this installer file",
                     _ => "download this approved asset"
                 };
 
                 string checksumNote = String.IsNullOrWhiteSpace(asset.Sha256)
-                    ? "\n\nNo SHA-256 checksum is configured for this asset."
+                    ? "\n\nNo SHA-256 checksum is configured. The installer file signature will still be checked."
                     : "\n\nA SHA-256 checksum will be verified after download.";
 
                 bool isInstaller = expectedType == "installer";
                 if (isInstaller || !App.Settings.Prop.SkipDesktopAssetConfirmation)
                 {
                     if (Frontend.ShowMessageBox(
-                        $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nInstaller files are never run by Corestrap. Continue?",
+                        $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
                         MessageBoxImage.Warning,
                         MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                     {
@@ -271,7 +272,23 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                 }
                 else if (isInstaller)
                 {
-                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded installer '{asset.FileName}' to '{downloadedPath}'. It was not executed.");
+                    if (Frontend.ShowMessageBox(
+                        $"The installer '{asset.FileName}' has been downloaded.\n\nLocation: {downloadedPath}\n\nRunning an installer can make changes to your PC. Only continue if you trust this file and its source.\n\nLaunch this installer now?",
+                        MessageBoxImage.Warning,
+                        MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = downloadedPath,
+                            UseShellExecute = true
+                        });
+
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"Launched installer '{asset.FileName}' after explicit user confirmation.");
+                    }
+                    else
+                    {
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"User declined to launch installer '{asset.FileName}'. It remains in '{downloadedPath}'.");
+                    }
                 }
                 else
                 {
@@ -394,12 +411,6 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                 System.Net.IPAddress.TryParse(uri.Host, out _))
             {
                 error = "url must be a direct HTTPS URL with no credentials or fragment";
-                return false;
-            }
-
-            if (type == "installer" && String.IsNullOrWhiteSpace(asset.Sha256))
-            {
-                error = "installer assets must have a SHA-256 checksum";
                 return false;
             }
 
