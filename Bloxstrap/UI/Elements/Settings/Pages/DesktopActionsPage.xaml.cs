@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using Bloxstrap.RobloxInterfaces;
 
 namespace Bloxstrap.UI.Elements.Settings.Pages
 {
@@ -61,6 +62,28 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
             {
                 StatusTextBlock.Text = $"Windows could not open {displayName}: {ex.Message}";
+            }
+        }
+
+        private void OpenAssetCatalog_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                DesktopAssetManager.EnsureCatalogExists();
+                string catalogPath = Path.Combine(_outputDirectory, "assets.json");
+
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "notepad.exe",
+                    Arguments = "\"" + catalogPath + "\"",
+                    UseShellExecute = true
+                });
+
+                StatusTextBlock.Text = "Opened assets.json. Save changes, then use an asset ID from the catalog in your Roblox request.";
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                StatusTextBlock.Text = $"Could not open the asset catalog: {ex.Message}";
             }
         }
 
