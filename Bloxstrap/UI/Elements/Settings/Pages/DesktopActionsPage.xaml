@@ -1,0 +1,61 @@
+﻿<ui:UiPage x:Class="Bloxstrap.UI.Elements.Settings.Pages.DesktopActionsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      mc:Ignorable="d"
+      d:DesignHeight="700" d:DesignWidth="800"
+      Title="Desktop Actions"
+      Scrollable="True">
+
+    <StackPanel Margin="0,0,14,14">
+        <TextBlock Text="Desktop Actions" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,6" />
+        <TextBlock Text="Run a small set of desktop actions directly from Corestrap. These actions are controlled by you and are not exposed as arbitrary commands to Roblox experiences."
+                   FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,18" />
+
+        <Border BorderThickness="2" BorderBrush="#FFE0A020" Background="#22E0A020" CornerRadius="8" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="⚠ DO THIS AT YOUR OWN RISK — DESKTOP ACTIONS CAN BE MISUSED" FontSize="19" FontWeight="Bold" Foreground="#FFFFB547" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <TextBlock Text="Opening applications and creating files changes things outside Roblox. Only run actions you understand. Files created here are restricted to Corestrap's DesktopActions folder, existing files are never overwritten, and this first version does not execute shell commands or accept commands from games."
+                           FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Open an application" FontSize="18" FontWeight="Medium" Margin="0,0,0,6" />
+                <TextBlock Text="Only built-in, explicitly listed applications are available in this first version."
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                <WrapPanel>
+                    <ui:Button Content="Open Notepad" Appearance="Primary" Click="OpenNotepad_Click" Margin="0,0,8,8" />
+                    <ui:Button Content="Open Calculator" Click="OpenCalculator_Click" Margin="0,0,8,8" />
+                    <ui:Button Content="Open output folder" Click="OpenOutputFolder_Click" Margin="0,0,8,8" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="16">
+            <StackPanel>
+                <TextBlock Text="Create a text file" FontSize="18" FontWeight="Medium" Margin="0,0,0,6" />
+                <TextBlock Text="Creates a new .txt file in the dedicated Corestrap folder, then opens it in Notepad. It cannot overwrite an existing file or write to another location."
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                <TextBlock Text="File name" FontWeight="Medium" Margin="0,0,0,5" />
+                <TextBox x:Name="FileNameTextBox" Text="message.txt" Padding="8,6" Margin="0,0,0,12" />
+
+                <TextBlock Text="Text content" FontWeight="Medium" Margin="0,0,0,5" />
+                <TextBox x:Name="FileContentTextBox" MinHeight="130" MaxHeight="240" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="8" Text="Write your message here..." />
+
+                <TextBlock x:Name="OutputFolderTextBlock" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,12,0,12" />
+
+                <ui:Button Content="Create file and open in Notepad" Appearance="Primary" Click="CreateTextFile_Click" HorizontalAlignment="Left" />
+                <TextBlock x:Name="StatusTextBlock" Text="No desktop action has been run yet."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,14,0,0" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="This page is an app-controlled utility. Game-triggered actions and automatic desktop control are not included in this build."
+                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,14,0,0" />
+    </StackPanel>
+</ui:UiPage>
