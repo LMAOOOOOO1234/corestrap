@@ -8,6 +8,8 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Bloxstrap.RobloxInterfaces
 {
@@ -39,6 +41,8 @@ namespace Bloxstrap.RobloxInterfaces
         private static readonly object SyncRoot = new();
         private static CancellationTokenSource? _cancellation;
         private static bool _enabled;
+        private static bool _desktopActionsEnabled;
+        private static DateTime _lastDesktopActionUtc = DateTime.MinValue;
         private static int _processId;
 
         private static NativeRect? _originalWindowRect;
@@ -60,6 +64,20 @@ namespace Bloxstrap.RobloxInterfaces
             {
                 lock (SyncRoot)
                     _enabled = value;
+            }
+        }
+
+        public static bool IsDesktopActionsEnabled
+        {
+            get
+            {
+                lock (SyncRoot)
+                    return _desktopActionsEnabled;
+            }
+            set
+            {
+                lock (SyncRoot)
+                    _desktopActionsEnabled = value;
             }
         }
 
@@ -212,7 +230,7 @@ namespace Bloxstrap.RobloxInterfaces
 
             lock (SyncRoot)
             {
-                if (!_enabled)
+                if (!_enabled && !_desktopActionsEnabled)
                     return;
             }
 
@@ -243,6 +261,21 @@ namespace Bloxstrap.RobloxInterfaces
 
         private static void ExecuteCommand(string command, JsonElement data)
         {
+            if (IsDesktopActionCommand(command))
+            {
+                if (!IsDesktopActionsEnabled)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Ignored desktop action '{command}' because desktop actions are disabled.");
+                    return;
+                }
+
+                ExecuteDesktopAction(command, data);
+                return;
+            }
+
+            if (!IsEnabled)
+                return;
+
             IntPtr window = FindRobloxWindow(_processId);
 
             if (window == IntPtr.Zero)
@@ -292,6 +325,312 @@ namespace Bloxstrap.RobloxInterfaces
                     break;
             }
         }
+
+
+        private static bool IsDesktopActionCommand(string command)
+        {
+            return command is "OpenNotepad"
+                or "OpenCalculator"
+                or "OpenOutputFolder"
+                or "CreateTextFile"
+                or "CreatePngFile"
+                or "SetWallpaper";
+        }
+
+        private static void ExecuteDesktopAction(string command, JsonElement data)
+        {
+            lock (SyncRoot)
+            {
+                if (DateTime.UtcNow - _lastDesktopActionUtc < TimeSpan.FromMilliseconds(750))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Rate-limited desktop action '{command}'.");
+                    return;
+                }
+
+                _lastDesktopActionUtc = DateTime.UtcNow;
+            }
+
+            try
+            {
+                switch (command)
+                {
+                    case "OpenNotepad":
+                        Process.Start(new ProcessStartInfo { FileName = "notepad.exe", UseShellExecute = true });
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Opened Notepad from a game request.");
+                        break;
+
+                    case "OpenCalculator":
+                        Process.Start(new ProcessStartInfo { FileName = "calc.exe", UseShellExecute = true });
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Opened Calculator from a game request.");
+                        break;
+
+                    case "OpenOutputFolder":
+                        string outputDirectory = GetDesktopActionsDirectory();
+                        Directory.CreateDirectory(outputDirectory);
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "explorer.exe",
+                            Arguments = "\"" + outputDirectory + "\"",
+                            UseShellExecute = true
+                        });
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Opened the Corestrap DesktopActions folder.");
+                        break;
+
+                    case "CreateTextFile":
+                        CreateTextFileFromRequest(data);
+                        break;
+
+                    case "CreatePngFile":
+                        CreatePngFileFromRequest(data);
+                        break;
+
+                    case "SetWallpaper":
+                        SetWallpaperFromRequest(data);
+                        break;
+                }
+            }
+            catch (Exception ex) when (ex is IOException
+                || ex is UnauthorizedAccessException
+                || ex is InvalidOperationException
+                || ex is System.ComponentModel.Win32Exception
+                || ex is ArgumentException)
+            {
+                App.Logger.WriteException("BloxstrapRpcReader", ex);
+            }
+        }
+
+        private static string GetDesktopActionsDirectory()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Corestrap",
+                "DesktopActions");
+        }
+
+        private static bool TryGetString(JsonElement data, string propertyName, out string value)
+        {
+            value = String.Empty;
+
+            return data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty(propertyName, out JsonElement element)
+                && element.ValueKind == JsonValueKind.String
+                && (value = element.GetString() ?? String.Empty).Length > 0;
+        }
+
+        private static string? GetSafeOutputPath(string requestedName, string extension)
+        {
+            string fileName = requestedName.Trim();
+
+            if (fileName.Length == 0)
+                return null;
+
+            if (!fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                fileName += extension;
+
+            if (!String.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal))
+                return null;
+
+            string baseName = Path.GetFileNameWithoutExtension(fileName);
+
+            if (String.IsNullOrWhiteSpace(baseName)
+                || baseName.Length > 64
+                || baseName == "."
+                || baseName == ".."
+                || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || baseName.Any(ch => !(Char.IsLetterOrDigit(ch) || ch == ' ' || ch == '-' || ch == '_' || ch == '.')))
+                return null;
+
+            string root = Path.GetFullPath(GetDesktopActionsDirectory());
+            string destination = Path.GetFullPath(Path.Combine(root, fileName));
+            string expectedPrefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+
+            if (!destination.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return destination;
+        }
+
+        private static bool ConfirmDesktopAction(string message)
+        {
+            return Frontend.ShowMessageBox(
+                message,
+                MessageBoxImage.Warning,
+                MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+        }
+
+        private static void CreateTextFileFromRequest(JsonElement data)
+        {
+            if (!TryGetString(data, "name", out string requestedName)
+                || !TryGetString(data, "content", out string fileContent))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreateTextFile requires string 'name' and 'content' values.");
+                return;
+            }
+
+            if (fileContent.Length > 32768)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreateTextFile rejected: content exceeds 32,768 characters.");
+                return;
+            }
+
+            string? destination = GetSafeOutputPath(requestedName, ".txt");
+
+            if (destination is null)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreateTextFile rejected an invalid file name.");
+                return;
+            }
+
+            string fileName = Path.GetFileName(destination);
+            if (!ConfirmDesktopAction(
+                $"A Roblox experience requested to create '{fileName}' with text content in:\n\n{GetDesktopActionsDirectory()}\n\nExisting files will not be overwritten. Allow this?"))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"User declined CreateTextFile for '{fileName}'.");
+                return;
+            }
+
+            Directory.CreateDirectory(GetDesktopActionsDirectory());
+
+            using (var stream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            using (var writer = new StreamWriter(stream, Encoding.UTF8))
+                writer.Write(fileContent);
+
+            App.Logger.WriteLine("BloxstrapRpcReader", $"Created text file '{fileName}'.");
+        }
+
+        private static void CreatePngFileFromRequest(JsonElement data)
+        {
+            if (!TryGetString(data, "name", out string requestedName))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreatePngFile requires a string 'name' value.");
+                return;
+            }
+
+            int width = TryGetInt(data, "width", out int requestedWidth) ? requestedWidth : 512;
+            int height = TryGetInt(data, "height", out int requestedHeight) ? requestedHeight : 512;
+
+            if (width < 1 || height < 1 || width > 1024 || height > 1024 || (long)width * height > 1048576)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreatePngFile rejected: dimensions must be between 1 and 1024 pixels per side.");
+                return;
+            }
+
+            string colorText = TryGetString(data, "color", out string requestedColor)
+                ? requestedColor.Trim().TrimStart('#')
+                : "3366FF";
+
+            if (colorText.Length != 6
+                || !UInt32.TryParse(colorText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint rgb))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreatePngFile rejected: color must be a six-digit RGB hex value.");
+                return;
+            }
+
+            string? destination = GetSafeOutputPath(requestedName, ".png");
+
+            if (destination is null)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "CreatePngFile rejected an invalid file name.");
+                return;
+            }
+
+            string fileName = Path.GetFileName(destination);
+            if (!ConfirmDesktopAction(
+                $"A Roblox experience requested to create a {width} x {height} PNG named '{fileName}' in:\n\n{GetDesktopActionsDirectory()}\n\nThe image will be a solid color. Existing files will not be overwritten. Allow this?"))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"User declined CreatePngFile for '{fileName}'.");
+                return;
+            }
+
+            Directory.CreateDirectory(GetDesktopActionsDirectory());
+
+            int stride = checked(width * 4);
+            byte[] pixels = new byte[checked(stride * height)];
+            byte red = (byte)((rgb >> 16) & 0xFF);
+            byte green = (byte)((rgb >> 8) & 0xFF);
+            byte blue = (byte)(rgb & 0xFF);
+
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = blue;
+                pixels[i + 1] = green;
+                pixels[i + 2] = red;
+                pixels[i + 3] = 255;
+            }
+
+            var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+            bitmap.WritePixels(new Int32Rect(0, 0, width, height), pixels, stride, 0);
+
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+
+            using (var stream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                encoder.Save(stream);
+
+            App.Logger.WriteLine("BloxstrapRpcReader", $"Created {width}x{height} PNG file '{fileName}'.");
+        }
+
+        private static void SetWallpaperFromRequest(JsonElement data)
+        {
+            if (!TryGetString(data, "name", out string requestedName))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "SetWallpaper requires a string 'name' value.");
+                return;
+            }
+
+            string? imagePath = GetSafeOutputPath(requestedName, ".png");
+
+            if (imagePath is null || !File.Exists(imagePath) || !IsPngFile(imagePath))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "SetWallpaper rejected: the requested PNG was not found in the Corestrap DesktopActions folder.");
+                return;
+            }
+
+            string fileName = Path.GetFileName(imagePath);
+            if (!ConfirmDesktopAction(
+                $"A Roblox experience requested to set your Windows desktop wallpaper to '{fileName}'.\n\nThe file is located in:\n{GetDesktopActionsDirectory()}\n\nAllow this change?"))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"User declined SetWallpaper for '{fileName}'.");
+                return;
+            }
+
+            if (SystemParametersInfo(20, 0, imagePath, 0x01 | 0x02))
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Set desktop wallpaper to '{fileName}'.");
+            else
+                App.Logger.WriteLine("BloxstrapRpcReader", $"SetWallpaper failed with Win32 error {Marshal.GetLastWin32Error()}.");
+        }
+
+        private static bool IsPngFile(string path)
+        {
+            byte[] signature = { 137, 80, 78, 71, 13, 10, 26, 10 };
+
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (stream.Length < signature.Length)
+                    return false;
+
+                for (int i = 0; i < signature.Length; i++)
+                {
+                    if (stream.ReadByte() != signature[i])
+                        return false;
+                }
+
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SystemParametersInfo(uint action, uint param, string value, uint winIniFlags);
 
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
