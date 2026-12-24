@@ -11,14 +11,23 @@
 
     <StackPanel Margin="0,0,14,14">
         <TextBlock Text="Desktop Actions" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,6" />
-        <TextBlock Text="Run a small set of desktop actions directly from Corestrap. These actions are controlled by you and are not exposed as arbitrary commands to Roblox experiences."
+        <TextBlock Text="Run a small, allowlisted set of desktop actions from Corestrap or (when separately enabled) from a Roblox experience. Arbitrary applications, shell commands, and unrestricted file paths are not supported."
                    FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,18" />
 
         <Border BorderThickness="2" BorderBrush="#FFE0A020" Background="#22E0A020" CornerRadius="8" Padding="16" Margin="0,0,0,14">
             <StackPanel>
                 <TextBlock Text="⚠ DO THIS AT YOUR OWN RISK — DESKTOP ACTIONS CAN BE MISUSED" FontSize="19" FontWeight="Bold" Foreground="#FFFFB547" TextWrapping="Wrap" Margin="0,0,0,8" />
-                <TextBlock Text="Opening applications and creating files changes things outside Roblox. Only run actions you understand. Files created here are restricted to Corestrap's DesktopActions folder, existing files are never overwritten, and this first version does not execute shell commands or accept commands from games."
+                <TextBlock Text="Opening applications, creating files, and changing your wallpaper affects your PC. Game-triggered actions are off by default. File creation and wallpaper changes always require your confirmation. Files are limited to Corestrap's DesktopActions folder, existing files are never overwritten, and arbitrary apps or shell commands cannot be launched."
                            FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Game-driven desktop actions" FontSize="18" FontWeight="Medium" Margin="0,0,0,8" />
+                <CheckBox x:Name="EnableDesktopRpcCheckBox" Content="Allow Roblox experiences to request desktop actions" Checked="EnableDesktopRpcCheckBox_Changed" Unchecked="EnableDesktopRpcCheckBox_Changed" />
+                <TextBlock Text="Takes effect the next time you launch Roblox. Even when enabled, file creation and wallpaper changes show a confirmation prompt. Only enable this for experiences you trust." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Text="Supported requests: OpenNotepad, OpenCalculator, OpenOutputFolder, CreateTextFile, CreatePngFile, SetWallpaper." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
         </Border>
 
@@ -55,7 +64,7 @@
             </StackPanel>
         </Border>
 
-        <TextBlock Text="This page is an app-controlled utility. Game-triggered actions and automatic desktop control are not included in this build."
+        <TextBlock Text="Game-triggered requests are limited to the commands listed above. File and wallpaper requests require an on-screen confirmation; requests cannot run shell commands or write outside Corestrap's DesktopActions folder."
                    TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,14,0,0" />
     </StackPanel>
 </ui:UiPage>
