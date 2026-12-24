@@ -18,7 +18,7 @@
             <StackPanel>
                 <TextBlock Text="Game-driven controls" FontSize="18" FontWeight="Medium" Margin="0,0,0,8" />
                 <CheckBox x:Name="EnableRpcCheckBox" Content="Allow trusted Roblox experiences to control the Roblox window" Checked="EnableRpcCheckBox_Changed" Unchecked="EnableRpcCheckBox_Changed" />
-                <TextBlock Text="When enabled, experiences using the BloxstrapRPC print-message format can move, resize, and adjust the Roblox window. Only enable this for experiences you trust." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Text="When enabled, experiences using the BloxstrapRPC print-message format can move, resize, and adjust the Roblox window in the next Roblox session. Restart Roblox after changing this setting. Only enable this for experiences you trust." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
             </StackPanel>
         </Border>
 
