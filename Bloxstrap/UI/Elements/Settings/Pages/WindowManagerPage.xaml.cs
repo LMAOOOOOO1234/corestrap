@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using Bloxstrap.RobloxInterfaces;
 
 using Forms = System.Windows.Forms;
 
@@ -12,6 +13,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_SHOWWINDOW = 0x0040;
+        private bool _loadingRpcSetting = true;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRect
@@ -38,7 +40,25 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
         public WindowManagerPage()
         {
             InitializeComponent();
+            EnableRpcCheckBox.IsChecked = App.Settings.Prop.EnableBloxstrapRPC;
+            BloxstrapRpcReader.IsEnabled = App.Settings.Prop.EnableBloxstrapRPC;
+            _loadingRpcSetting = false;
             RefreshWindowStatus();
+        }
+
+        private void EnableRpcCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingRpcSetting)
+                return;
+
+            bool enabled = EnableRpcCheckBox.IsChecked == true;
+            App.Settings.Prop.EnableBloxstrapRPC = enabled;
+            App.Settings.Save();
+            BloxstrapRpcReader.IsEnabled = enabled;
+
+            StatusTextBlock.Text = enabled
+                ? "BloxstrapRPC window control is enabled for this and future Roblox sessions."
+                : "BloxstrapRPC window control is disabled.";
         }
 
         private void Preset720p_Click(object sender, RoutedEventArgs e) => SetSize(1280, 720);
