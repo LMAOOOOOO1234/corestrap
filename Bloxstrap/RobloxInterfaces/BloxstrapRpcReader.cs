@@ -339,7 +339,8 @@ namespace Bloxstrap.RobloxInterfaces
                 or "DownloadAndOpenImage"
                 or "DownloadAndOpenVideo"
                 or "DownloadAndOpenText"
-                or "DownloadAndOpenAudio";
+                or "DownloadAndOpenAudio"
+                or "DownloadInstaller";
         }
 
         private static void ExecuteDesktopAction(string command, JsonElement data)
@@ -399,6 +400,7 @@ namespace Bloxstrap.RobloxInterfaces
                     case "DownloadAndOpenVideo":
                     case "DownloadAndOpenText":
                     case "DownloadAndOpenAudio":
+                    case "DownloadInstaller":
                         _ = DesktopAssetManager.HandleRequestAsync(command, data);
                         break;
                 }
