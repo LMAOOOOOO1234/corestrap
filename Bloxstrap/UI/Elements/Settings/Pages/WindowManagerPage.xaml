@@ -1,0 +1,61 @@
+﻿<ui:UiPage x:Class="Bloxstrap.UI.Elements.Settings.Pages.WindowManagerPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      mc:Ignorable="d"
+      d:DesignHeight="600" d:DesignWidth="800"
+      Title="Window Manager"
+      Scrollable="True">
+
+    <StackPanel Margin="0,0,14,14">
+        <TextBlock Text="Window Manager" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,6" />
+        <TextBlock Text="Resize and position the currently running Roblox Player window using normal Windows window-management APIs."
+                   FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,18" />
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Quick sizes" FontSize="18" FontWeight="Medium" Margin="0,0,0,12" />
+                <WrapPanel>
+                    <ui:Button Content="1280 × 720" Margin="0,0,8,8" Click="Preset720p_Click" />
+                    <ui:Button Content="1600 × 900" Margin="0,0,8,8" Click="Preset900p_Click" />
+                    <ui:Button Content="1920 × 1080" Margin="0,0,8,8" Click="Preset1080p_Click" />
+                    <ui:Button Content="2560 × 1440" Margin="0,0,8,8" Click="Preset1440p_Click" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="16">
+            <StackPanel>
+                <TextBlock Text="Custom window size" FontSize="18" FontWeight="Medium" Margin="0,0,0,12" />
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="28" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Width" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox x:Name="WidthTextBox" Grid.Column="1" Text="1280" Padding="8,5" />
+                    <TextBlock Text="×" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Text="Height" Grid.Column="3" VerticalAlignment="Center" Margin="8,0" />
+                    <TextBox x:Name="HeightTextBox" Grid.Column="4" Text="720" Padding="8,5" />
+                </Grid>
+
+                <CheckBox x:Name="CenterWindowCheckBox" Content="Center the Roblox window on its current monitor" IsChecked="True" Margin="0,0,0,14" />
+                <WrapPanel>
+                    <ui:Button Content="Apply to Roblox window" Appearance="Primary" Click="ApplyButton_Click" Margin="0,0,8,0" />
+                    <ui:Button Content="Detect Roblox window" Click="RefreshButton_Click" />
+                </WrapPanel>
+                <TextBlock x:Name="StatusTextBlock" Text="Start a Roblox game, then select Detect Roblox window."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,14,0,0" />
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Note: these controls change the outer Windows window dimensions. They do not change Roblox's internal render resolution. Switch out of fullscreen before resizing."
+                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,14,0,0" />
+    </StackPanel>
+</ui:UiPage>
