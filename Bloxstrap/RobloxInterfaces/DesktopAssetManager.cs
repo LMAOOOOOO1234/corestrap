@@ -18,7 +18,7 @@ namespace Bloxstrap.RobloxInterfaces
 {
     /// <summary>
     /// Downloads only locally catalogued assets. Roblox messages can select an ID,
-    /// but cannot supply a URL, destination path, or executable.
+    /// but cannot supply a URL, destination path, or arbitrary executable.
     /// </summary>
     public static class DesktopAssetManager
     {
@@ -107,7 +107,7 @@ Edit assets.json and use direct HTTPS file URLs. The example entries are disable
 Each entry uses:
 - id: identifier sent by the Roblox experience; lowercase letters, numbers, hyphens and underscores
 - type: wallpaper, image, video, text, audio, or installer
-- fileName: a simple file name matching the type (.png, .mp4, .txt, or .mp3)
+- fileName: a simple file name matching its type (.png, .jpg, .mp4, .txt, .mp3, .exe, or .msi)
 - url: a direct HTTPS URL to the file (redirects are not followed)
 - sha256: optional 64-character SHA-256 checksum for media; REQUIRED for installer files
 - enabled: set to true to allow the ID to be requested
@@ -121,9 +121,10 @@ Asset types and limits:
 - installer: EXE or MSI, up to 100 MiB; downloads only and never runs it
 
 Files are saved under separate Wallpapers, Images, Videos, Text, Audio, and Installers folders.
-Existing files are never overwritten. Downloads are validated before they are opened.
-Confirmation prompts can be disabled in Corestrap Integrations settings. When disabled,
-any Roblox experience in the current session can request an enabled catalog asset.
+Existing files are never overwritten. Downloads are validated before they are opened or saved.
+Media confirmation prompts can be disabled in Corestrap Integrations settings. Installer
+confirmation is always required. Any experience in the current session can request an
+enabled catalog asset.
 
 Installer downloads always require a user confirmation, even when media confirmation is disabled.
 Installer entries must have a valid 64-character SHA-256 checksum. EXE and MSI files are
@@ -246,7 +247,7 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                 if (isInstaller || !App.Settings.Prop.SkipDesktopAssetConfirmation)
                 {
                     if (Frontend.ShowMessageBox(
-                        $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
+                        $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nInstaller files are never run by Corestrap. Continue?",
                         MessageBoxImage.Warning,
                         MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                     {
@@ -369,7 +370,7 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
 
             if (String.IsNullOrEmpty(extension))
             {
-                error = "type must be wallpaper, image, video, text, or audio; executable files are not supported";
+                error = "type must be wallpaper, image, video, text, audio, or installer (.exe/.msi)";
                 return false;
             }
 
