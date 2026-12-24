@@ -51,11 +51,12 @@ namespace Bloxstrap
             if (_watcherData is null)
                 throw new Exception("Watcher data is invalid");
 
-            if (App.Settings.Prop.EnableBloxstrapRPC && !String.IsNullOrWhiteSpace(_watcherData.LogFile))
+            if ((App.Settings.Prop.EnableBloxstrapRPC || App.Settings.Prop.EnableDesktopActionsRPC) && !String.IsNullOrWhiteSpace(_watcherData.LogFile))
             {
-                BloxstrapRpcReader.IsEnabled = true;
+                BloxstrapRpcReader.IsEnabled = App.Settings.Prop.EnableBloxstrapRPC;
+                BloxstrapRpcReader.IsDesktopActionsEnabled = App.Settings.Prop.EnableDesktopActionsRPC;
                 BloxstrapRpcReader.Start(_watcherData.LogFile, _watcherData.ProcessId);
-                App.Logger.WriteLine(LOG_IDENT, $"Started BloxstrapRPC reader for Roblox PID {_watcherData.ProcessId}");
+                App.Logger.WriteLine(LOG_IDENT, $"Started BloxstrapRPC reader for Roblox PID {_watcherData.ProcessId} (window: {BloxstrapRpcReader.IsEnabled}, desktop: {BloxstrapRpcReader.IsDesktopActionsEnabled})");
             }
 
             if (App.Settings.Prop.EnableActivityTracking)
