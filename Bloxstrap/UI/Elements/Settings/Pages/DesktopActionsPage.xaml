@@ -54,7 +54,7 @@
                     <ui:Button Content="Edit asset catalog" Appearance="Primary" Click="OpenAssetCatalog_Click" Margin="0,0,8,8" />
                     <ui:Button Content="Open asset folder" Click="OpenOutputFolder_Click" Margin="0,0,8,8" />
                 </WrapPanel>
-                <TextBlock Text="Wallpaper limit: 25 MB PNG. Video limit: 250 MB MP4. Files are saved in separate Wallpapers and Videos folders. Existing files are never overwritten."
+                <TextBlock Text="Wallpaper limit: 25 MB PNG. Video limit: 95 MiB MP4 (for GitHub-hosted files). Files are saved in separate Wallpapers and Videos folders. Existing files are never overwritten."
                            FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
