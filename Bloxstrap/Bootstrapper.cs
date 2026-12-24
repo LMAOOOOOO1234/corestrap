@@ -635,6 +635,13 @@ namespace Bloxstrap
             else
             {
                 App.Logger.WriteLine(LOG_IDENT, $"Got log file as {logFileName}");
+
+                if (_launchMode == LaunchMode.Player)
+                {
+                    BloxstrapRpcReader.IsEnabled = App.Settings.Prop.EnableBloxstrapRPC;
+                    BloxstrapRpcReader.Start(logFileName, _appPid);
+                    App.Logger.WriteLine(LOG_IDENT, $"Started BloxstrapRPC reader for Roblox PID {_appPid} (enabled: {BloxstrapRpcReader.IsEnabled})");
+                }
             }
 
             _mutex?.ReleaseAsync();
