@@ -443,6 +443,10 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
 
                 await output.FlushAsync(cancellation.Token).ConfigureAwait(false);
 
+                // Close the exclusive output stream before reopening the file for validation.
+                // The stream uses FileShare.None, so validation cannot read it while it remains open.
+                output.Dispose();
+
                 string actualHash = BitConverter.ToString(hash.GetHashAndReset()).Replace("-", String.Empty);
 
                 if (!String.IsNullOrWhiteSpace(asset.Sha256) &&
