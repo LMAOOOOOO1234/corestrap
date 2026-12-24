@@ -334,7 +334,9 @@ namespace Bloxstrap.RobloxInterfaces
                 or "OpenOutputFolder"
                 or "CreateTextFile"
                 or "CreatePngFile"
-                or "SetWallpaper";
+                or "SetWallpaper"
+                or "DownloadWallpaper"
+                or "DownloadAndOpenVideo";
         }
 
         private static void ExecuteDesktopAction(string command, JsonElement data)
@@ -365,6 +367,7 @@ namespace Bloxstrap.RobloxInterfaces
                         break;
 
                     case "OpenOutputFolder":
+                        DesktopAssetManager.EnsureCatalogExists();
                         string outputDirectory = GetDesktopActionsDirectory();
                         Directory.CreateDirectory(outputDirectory);
                         Process.Start(new ProcessStartInfo
@@ -386,6 +389,11 @@ namespace Bloxstrap.RobloxInterfaces
 
                     case "SetWallpaper":
                         SetWallpaperFromRequest(data);
+                        break;
+
+                    case "DownloadWallpaper":
+                    case "DownloadAndOpenVideo":
+                        _ = DesktopAssetManager.HandleRequestAsync(command, data);
                         break;
                 }
             }
