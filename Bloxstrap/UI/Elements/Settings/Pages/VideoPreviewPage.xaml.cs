@@ -80,7 +80,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             else
             {
                 if (VideoPlayer.NaturalDuration.HasTimeSpan &&
-                    VideoPlayer.Position >= VideoPlayer.NaturalDuration.Time)
+                    VideoPlayer.Position >= VideoPlayer.NaturalDuration.TimeSpan)
                 {
                     VideoPlayer.Position = TimeSpan.Zero;
                 }
@@ -134,7 +134,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
 
             if (VideoPlayer.Source != null && VideoPlayer.NaturalDuration.HasTimeSpan)
             {
-                double seconds = Math.Max(0, Math.Min(TimelineSlider.Value, VideoPlayer.NaturalDuration.Time.TotalSeconds));
+                double seconds = Math.Max(0, Math.Min(TimelineSlider.Value, VideoPlayer.NaturalDuration.TimeSpan.TotalSeconds));
                 VideoPlayer.Position = TimeSpan.FromSeconds(seconds);
                 UpdateTimeline();
             }
@@ -145,7 +145,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             if (VideoPlayer.Source == null || !VideoPlayer.NaturalDuration.HasTimeSpan)
                 return;
 
-            TimeSpan duration = VideoPlayer.NaturalDuration.Time;
+            TimeSpan duration = VideoPlayer.NaturalDuration.TimeSpan;
             TimeSpan position = VideoPlayer.Position;
 
             if (!_isSeeking)
