@@ -1,0 +1,479 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Bloxstrap.RobloxInterfaces
+{
+    /// <summary>
+    /// Downloads only locally catalogued assets. Roblox messages can select an ID,
+    /// but cannot supply a URL, destination path, or executable.
+    /// </summary>
+    public static class DesktopAssetManager
+    {
+        private const long MaxWallpaperBytes = 25L * 1024 * 1024;
+        private const long MaxVideoBytes = 250L * 1024 * 1024;
+
+        private static readonly SemaphoreSlim AssetActionSemaphore = new(1, 1);
+
+        private static string DesktopActionsDirectory => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Corestrap",
+            "DesktopActions");
+
+        private static string CatalogPath => Path.Combine(DesktopActionsDirectory, "assets.json");
+
+        private const string CatalogTemplate = @"{
+  ""assets"": [
+    {
+      ""id"": ""example-wallpaper"",
+      ""type"": ""wallpaper"",
+      ""fileName"": ""example-wallpaper.png"",
+      ""url"": ""https://example.com/example-wallpaper.png"",
+      ""sha256"": """",
+      ""enabled"": false
+    },
+    {
+      ""id"": ""example-video"",
+      ""type"": ""video"",
+      ""fileName"": ""example-video.mp4"",
+      ""url"": ""https://example.com/example-video.mp4"",
+      ""sha256"": """",
+      ""enabled"": false
+    }
+  ]
+}
+";
+
+        private const string CatalogReadme = @"CORESTRAP DESKTOP ASSET CATALOG
+
+Edit assets.json and replace the example entries with direct HTTPS file URLs.
+The example entries are disabled and do not download anything.
+
+Each entry uses:
+- id: identifier sent by the Roblox experience; lowercase letters, numbers, hyphens and underscores
+- type: ""wallpaper"" or ""video""
+- fileName: a simple file name ending in .png for wallpapers or .mp4 for videos
+- url: a direct HTTPS URL to the file (redirects are not followed)
+- sha256: optional 64-character SHA-256 checksum; recommended for every asset
+- enabled: set to true to allow the ID to be requested
+
+Limits:
+- wallpapers: PNG only, up to 25 MB, maximum 20 million pixels
+- videos: MP4 only, up to 250 MB
+- files are saved under Wallpapers or Videos inside this folder
+- existing files are never overwritten
+- every download asks for confirmation before it starts
+- a wallpaper is applied or a video is opened only after validation succeeds
+
+The Roblox experience can request an ID only. It cannot provide or change a URL,
+file name, file path, or executable.
+
+Example Roblox calls:
+send(""DownloadWallpaper"", { asset = ""blue-neon"" })
+send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
+";
+
+        public static void EnsureCatalogExists()
+        {
+            Directory.CreateDirectory(DesktopActionsDirectory);
+
+            if (!File.Exists(CatalogPath))
+                File.WriteAllText(CatalogPath, CatalogTemplate);
+
+            string readmePath = Path.Combine(DesktopActionsDirectory, "ASSET_CATALOG_README.txt");
+            if (!File.Exists(readmePath))
+                File.WriteAllText(readmePath, CatalogReadme);
+        }
+
+        public static async Task HandleRequestAsync(string command, JsonElement data)
+        {
+            if (!await AssetActionSemaphore.WaitAsync(0).ConfigureAwait(true))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "Ignored an asset request because another asset download is already running.");
+                return;
+            }
+
+            try
+            {
+                if (!TryGetAssetId(data, out string assetId))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"{command} requires data.asset to contain an asset ID.");
+                    return;
+                }
+
+                EnsureCatalogExists();
+
+                AssetDefinition? asset = LoadAsset(assetId);
+                if (asset is null)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Asset ID '{assetId}' was not found or is disabled in assets.json.");
+                    return;
+                }
+
+                string expectedType = command == "DownloadWallpaper" ? "wallpaper" : "video";
+                if (!String.Equals(asset.Type, expectedType, StringComparison.OrdinalIgnoreCase))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Asset ID '{assetId}' is not a {expectedType} asset.");
+                    return;
+                }
+
+                if (!TryValidateAsset(asset, out Uri? uri, out string extension, out string? validationError))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Rejected asset '{assetId}': {validationError}");
+                    return;
+                }
+
+                string directoryName = expectedType == "wallpaper" ? "Wallpapers" : "Videos";
+                string outputDirectory = Path.Combine(DesktopActionsDirectory, directoryName);
+                string destination = Path.Combine(outputDirectory, asset.FileName);
+
+                long maxBytes = expectedType == "wallpaper" ? MaxWallpaperBytes : MaxVideoBytes;
+                string actionText = expectedType == "wallpaper"
+                    ? "download this PNG and set it as your Windows desktop wallpaper"
+                    : "download this MP4 and open it with your default video player";
+
+                string checksumNote = String.IsNullOrWhiteSpace(asset.Sha256)
+                    ? "\n\nNo SHA-256 checksum is configured for this asset."
+                    : "\n\nA SHA-256 checksum will be verified after download.";
+
+                if (Frontend.ShowMessageBox(
+                    $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
+                    MessageBoxImage.Warning,
+                    MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"User declined asset request '{assetId}'.");
+                    return;
+                }
+
+                string downloadedPath = await DownloadAssetAsync(asset, uri!, expectedType, extension, destination, maxBytes).ConfigureAwait(false);
+
+                if (expectedType == "wallpaper")
+                {
+                    if (SystemParametersInfo(20, 0, downloadedPath, 0x01 | 0x02))
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and applied wallpaper '{asset.FileName}'.");
+                    else
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded '{asset.FileName}', but Windows could not apply it. Win32 error: {Marshal.GetLastWin32Error()}.");
+                }
+                else
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = downloadedPath,
+                        UseShellExecute = true
+                    });
+
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and opened video '{asset.FileName}'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                App.Logger.WriteException("BloxstrapRpcReader", ex);
+            }
+            finally
+            {
+                AssetActionSemaphore.Release();
+            }
+        }
+
+        private static bool TryGetAssetId(JsonElement data, out string assetId)
+        {
+            assetId = String.Empty;
+
+            return data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("asset", out JsonElement value)
+                && value.ValueKind == JsonValueKind.String
+                && (assetId = value.GetString() ?? String.Empty).Length > 0
+                && Regex.IsMatch(assetId, @"\A[a-z0-9][a-z0-9_-]{0,63}\z", RegexOptions.CultureInvariant);
+        }
+
+        private static AssetDefinition? LoadAsset(string assetId)
+        {
+            try
+            {
+                var info = new FileInfo(CatalogPath);
+                if (!info.Exists || info.Length > 1024 * 1024)
+                    return null;
+
+                string json = File.ReadAllText(CatalogPath);
+                var catalog = JsonSerializer.Deserialize<AssetCatalog>(json, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+
+                return catalog?.Assets?.FirstOrDefault(asset =>
+                    asset is not null &&
+                    asset.Enabled &&
+                    String.Equals(asset.Id, assetId, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (JsonException ex)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not parse assets.json: {ex.Message}");
+                return null;
+            }
+            catch (IOException ex)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not read assets.json: {ex.Message}");
+                return null;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not read assets.json: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static bool TryValidateAsset(AssetDefinition asset, out Uri? uri, out string extension, out string? error)
+        {
+            uri = null;
+            extension = String.Empty;
+            error = null;
+
+            if (String.IsNullOrWhiteSpace(asset.Id) ||
+                !Regex.IsMatch(asset.Id, @"\A[a-z0-9][a-z0-9_-]{0,63}\z", RegexOptions.CultureInvariant))
+            {
+                error = "invalid asset ID";
+                return false;
+            }
+
+            bool isWallpaper = String.Equals(asset.Type, "wallpaper", StringComparison.OrdinalIgnoreCase);
+            bool isVideo = String.Equals(asset.Type, "video", StringComparison.OrdinalIgnoreCase);
+
+            if (!isWallpaper && !isVideo)
+            {
+                error = "type must be wallpaper or video";
+                return false;
+            }
+
+            extension = isWallpaper ? ".png" : ".mp4";
+
+            if (String.IsNullOrWhiteSpace(asset.FileName) ||
+                !String.Equals(Path.GetFileName(asset.FileName), asset.FileName, StringComparison.Ordinal) ||
+                asset.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !asset.FileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ||
+                asset.FileName.Length > 96 ||
+                asset.FileName == "." ||
+                asset.FileName == "..")
+            {
+                error = $"fileName must be a simple {extension} file name";
+                return false;
+            }
+
+            if (!Uri.TryCreate(asset.Url, UriKind.Absolute, out uri) ||
+                uri.Scheme != Uri.UriSchemeHttps ||
+                !String.IsNullOrEmpty(uri.UserInfo) ||
+                !String.IsNullOrEmpty(uri.Fragment) ||
+                uri.IsLoopback ||
+                System.Net.IPAddress.TryParse(uri.Host, out _))
+            {
+                error = "url must be a direct HTTPS URL with no credentials or fragment";
+                return false;
+            }
+
+            if (!String.IsNullOrWhiteSpace(asset.Sha256) &&
+                !Regex.IsMatch(asset.Sha256, @"\A[0-9a-fA-F]{64}\z", RegexOptions.CultureInvariant))
+            {
+                error = "sha256 must be empty or exactly 64 hexadecimal characters";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static async Task<string> DownloadAssetAsync(
+            AssetDefinition asset,
+            Uri uri,
+            string type,
+            string extension,
+            string destination,
+            long maxBytes)
+        {
+            string outputDirectory = Path.GetDirectoryName(destination)!;
+            Directory.CreateDirectory(outputDirectory);
+
+            if (File.Exists(destination))
+            {
+                if (!ValidateAssetFile(destination, type, asset.Sha256))
+                    throw new IOException($"'{asset.FileName}' already exists but failed validation. Remove or rename it before retrying.");
+
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Reusing previously downloaded asset '{asset.FileName}'.");
+                return destination;
+            }
+
+            string temporaryPath = destination + "." + Guid.NewGuid().ToString("N") + ".download";
+
+            try
+            {
+                using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                using var handler = new HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                    AutomaticDecompression = DecompressionMethods.None
+                };
+                using var client = new HttpClient(handler)
+                {
+                    Timeout = Timeout.InfiniteTimeSpan
+                };
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation.Token).ConfigureAwait(false);
+
+                if (!response.IsSuccessStatusCode)
+                    throw new IOException($"Asset server returned HTTP {(int)response.StatusCode}. Redirects are not followed; use a direct HTTPS file URL.");
+
+                if (response.Content.Headers.ContentLength is long contentLength && contentLength > maxBytes)
+                    throw new IOException($"Asset is larger than the {maxBytes / (1024 * 1024)} MB limit.");
+
+                using var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                using var output = new FileStream(
+                    temporaryPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    81920,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+                byte[] buffer = new byte[81920];
+                long totalBytes = 0;
+                int bytesRead;
+
+                while ((bytesRead = await input.ReadAsync(buffer, 0, buffer.Length, cancellation.Token).ConfigureAwait(false)) > 0)
+                {
+                    totalBytes += bytesRead;
+                    if (totalBytes > maxBytes)
+                        throw new IOException($"Asset exceeded the {maxBytes / (1024 * 1024)} MB download limit.");
+
+                    hash.AppendData(buffer, 0, bytesRead);
+                    await output.WriteAsync(buffer, 0, bytesRead, cancellation.Token).ConfigureAwait(false);
+                }
+
+                await output.FlushAsync(cancellation.Token).ConfigureAwait(false);
+
+                string actualHash = BitConverter.ToString(hash.GetHashAndReset()).Replace("-", String.Empty);
+
+                if (!String.IsNullOrWhiteSpace(asset.Sha256) &&
+                    !String.Equals(actualHash, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Downloaded file SHA-256 did not match the catalog.");
+
+                if (!ValidateAssetFile(temporaryPath, type, null))
+                    throw new InvalidDataException($"Downloaded file is not a valid {extension} asset.");
+
+                File.Move(temporaryPath, destination);
+                return destination;
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(temporaryPath))
+                        File.Delete(temporaryPath);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        private static bool ValidateAssetFile(string path, string type, string? expectedSha256)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                    return false;
+
+                if (!String.IsNullOrWhiteSpace(expectedSha256))
+                {
+                    using var hashStream = File.OpenRead(path);
+                    using var sha = SHA256.Create();
+                    string actualHash = BitConverter.ToString(sha.ComputeHash(hashStream)).Replace("-", String.Empty);
+
+                    if (!String.Equals(actualHash, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+
+                if (type == "wallpaper")
+                {
+                    using var stream = File.OpenRead(path);
+                    var decoder = BitmapDecoder.Create(
+                        stream,
+                        BitmapCreateOptions.PreservePixelFormat,
+                        BitmapCacheOption.OnLoad);
+
+                    if (decoder.Frames.Count == 0)
+                        return false;
+
+                    BitmapFrame frame = decoder.Frames[0];
+                    return frame.PixelWidth > 0 &&
+                        frame.PixelHeight > 0 &&
+                        (long)frame.PixelWidth * frame.PixelHeight <= 20000000;
+                }
+
+                if (type == "video")
+                {
+                    using var stream = File.OpenRead(path);
+                    if (stream.Length < 12)
+                        return false;
+
+                    byte[] header = new byte[12];
+                    if (stream.Read(header, 0, header.Length) != header.Length)
+                        return false;
+
+                    return header[4] == (byte)'f' &&
+                        header[5] == (byte)'t' &&
+                        header[6] == (byte)'y' &&
+                        header[7] == (byte)'p';
+                }
+
+                return false;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+            catch (NotSupportedException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        private sealed class AssetCatalog
+        {
+            public System.Collections.Generic.List<AssetDefinition> Assets { get; set; } = new();
+        }
+
+        private sealed class AssetDefinition
+        {
+            public string Id { get; set; } = String.Empty;
+            public string Type { get; set; } = String.Empty;
+            public string FileName { get; set; } = String.Empty;
+            public string Url { get; set; } = String.Empty;
+            public string Sha256 { get; set; } = String.Empty;
+            public bool Enabled { get; set; }
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SystemParametersInfo(uint action, uint param, string value, uint winIniFlags);
+    }
+}
