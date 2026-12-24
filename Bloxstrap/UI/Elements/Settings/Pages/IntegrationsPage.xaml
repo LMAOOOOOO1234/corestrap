@@ -123,5 +123,87 @@
                 </TextBlock.Style>
             </TextBlock>
         </Grid>
+    
+
+        <TextBlock Text="Desktop Actions" FontSize="20" FontWeight="Medium" Margin="0,24,0,4" />
+        <TextBlock Text="Allow selected Roblox experiences to request approved actions on this PC. These controls are global for the current Roblox session, not per-game permissions."
+                   TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="14" Margin="0,10,0,0">
+            <StackPanel>
+                <TextBlock Text="Permissions" FontSize="17" FontWeight="Medium" Margin="0,0,0,8" />
+                <CheckBox x:Name="EnableDesktopRpcCheckBox"
+                          Content="Allow Roblox experiences to request Desktop Actions"
+                          Checked="DesktopRpcSetting_Changed"
+                          Unchecked="DesktopRpcSetting_Changed" />
+                <TextBlock Text="Requires a Roblox restart to take effect. Only the allowlisted actions and catalog assets are accepted."
+                           FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,10" />
+                <CheckBox x:Name="SkipAssetConfirmationCheckBox"
+                          Content="Skip the download confirmation popup for approved catalog assets"
+                          Checked="SkipAssetConfirmationSetting_Changed"
+                          Unchecked="SkipAssetConfirmationSetting_Changed" />
+                <TextBlock Text="When enabled, approved images, videos, text files and audio can download and open automatically. Only use this with asset catalogs you trust. Any experience in the session can request an enabled asset."
+                           FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="14" Margin="0,10,0,0">
+            <StackPanel>
+                <TextBlock Text="Asset catalog" FontSize="17" FontWeight="Medium" Margin="0,0,0,4" />
+                <TextBlock Text="Manage the approved files Roblox experiences are allowed to request. Each entry has a fixed ID, file name, HTTPS URL and file type."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,10" />
+                <WrapPanel>
+                    <ui:Button Content="Edit asset catalog" Appearance="Primary" Click="OpenAssetCatalog_Click" Margin="0,0,8,0" />
+                    <ui:Button Content="Open asset folder" Click="OpenAssetFolder_Click" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Asset categories" FontSize="18" FontWeight="Medium" Margin="0,18,0,6" />
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="Images and wallpapers" FontSize="16" FontWeight="Medium" />
+                <TextBlock Text="PNG files. Images open in your default image viewer; wallpapers are applied as the Windows desktop background. Maximum 25 MB."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                <TextBlock Text="Commands: DownloadAndOpenImage, DownloadWallpaper" FontSize="12" Margin="0,6,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="Videos" FontSize="16" FontWeight="Medium" />
+                <TextBlock Text="MP4 files. Opens in your default video player after validation. Maximum 95 MiB."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                <TextBlock Text="Command: DownloadAndOpenVideo" FontSize="12" Margin="0,6,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="Text documents" FontSize="16" FontWeight="Medium" />
+                <TextBlock Text="UTF-8 TXT files. Opens in your default text editor after validation. Maximum 1 MiB."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                <TextBlock Text="Command: DownloadAndOpenText" FontSize="12" Margin="0,6,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="Audio" FontSize="16" FontWeight="Medium" />
+                <TextBlock Text="MP3 files. Opens in your default audio player after validation. Maximum 30 MB."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                <TextBlock Text="Command: DownloadAndOpenAudio" FontSize="12" Margin="0,6,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="Executables and scripts" FontSize="16" FontWeight="Medium" />
+                <TextBlock Text="Not supported. EXE, MSI, BAT, CMD, PowerShell scripts and other runnable downloads are rejected and are never launched by Desktop Actions."
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+
     </StackPanel>
 </ui:UiPage>
