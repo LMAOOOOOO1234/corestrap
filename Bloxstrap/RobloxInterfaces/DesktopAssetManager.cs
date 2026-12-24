@@ -22,7 +22,7 @@ namespace Bloxstrap.RobloxInterfaces
     public static class DesktopAssetManager
     {
         private const long MaxWallpaperBytes = 25L * 1024 * 1024;
-        private const long MaxVideoBytes = 250L * 1024 * 1024;
+        private const long MaxVideoBytes = 95L * 1024 * 1024;
 
         private static readonly SemaphoreSlim AssetActionSemaphore = new(1, 1);
 
@@ -70,7 +70,7 @@ Each entry uses:
 
 Limits:
 - wallpapers: PNG only, up to 25 MB, maximum 20 million pixels
-- videos: MP4 only, up to 250 MB
+- videos: MP4 only, up to 95 MiB (GitHub repository file limit is 100 MiB)
 - files are saved under Wallpapers or Videos inside this folder
 - existing files are never overwritten
 - every download asks for confirmation before it starts
