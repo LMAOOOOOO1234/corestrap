@@ -336,7 +336,10 @@ namespace Bloxstrap.RobloxInterfaces
                 or "CreatePngFile"
                 or "SetWallpaper"
                 or "DownloadWallpaper"
-                or "DownloadAndOpenVideo";
+                or "DownloadAndOpenImage"
+                or "DownloadAndOpenVideo"
+                or "DownloadAndOpenText"
+                or "DownloadAndOpenAudio";
         }
 
         private static void ExecuteDesktopAction(string command, JsonElement data)
@@ -392,7 +395,10 @@ namespace Bloxstrap.RobloxInterfaces
                         break;
 
                     case "DownloadWallpaper":
+                    case "DownloadAndOpenImage":
                     case "DownloadAndOpenVideo":
+                    case "DownloadAndOpenText":
+                    case "DownloadAndOpenAudio":
                         _ = DesktopAssetManager.HandleRequestAsync(command, data);
                         break;
                 }
