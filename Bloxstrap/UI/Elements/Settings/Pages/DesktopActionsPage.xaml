@@ -26,8 +26,8 @@
             <StackPanel>
                 <TextBlock Text="Game-driven desktop actions" FontSize="18" FontWeight="Medium" Margin="0,0,0,8" />
                 <CheckBox x:Name="EnableDesktopRpcCheckBox" Content="Allow Roblox experiences to request desktop actions" Checked="EnableDesktopRpcCheckBox_Changed" Unchecked="EnableDesktopRpcCheckBox_Changed" />
-                <TextBlock Text="Takes effect the next time you launch Roblox. This is a global switch, not a per-game trust list: any experience running in your Roblox session can request the allowlisted actions. File creation and wallpaper changes always show a confirmation prompt." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                <TextBlock Text="Supported requests: OpenNotepad, OpenCalculator, OpenOutputFolder, CreateTextFile, CreatePngFile, SetWallpaper." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <TextBlock Text="Takes effect the next time you launch Roblox. This is a global switch, not a per-game trust list: any experience running in your Roblox session can request the allowlisted actions. File creation, wallpaper changes, and asset downloads always show a confirmation prompt." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Text="Supported requests: OpenNotepad, OpenCalculator, OpenOutputFolder, CreateTextFile, CreatePngFile, SetWallpaper, DownloadWallpaper, DownloadAndOpenVideo." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
         </Border>
 
@@ -41,6 +41,21 @@
                     <ui:Button Content="Open Calculator" Click="OpenCalculator_Click" Margin="0,0,8,8" />
                     <ui:Button Content="Open output folder" Click="OpenOutputFolder_Click" Margin="0,0,8,8" />
                 </WrapPanel>
+            </StackPanel>
+        </Border>
+
+
+        <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Approved asset library" FontSize="18" FontWeight="Medium" Margin="0,0,0,6" />
+                <TextBlock Text="Add premade wallpapers and MP4 videos to the local assets.json catalog. Roblox experiences can request an asset ID, but cannot provide a URL, file name, or path. Only enabled catalog entries are accepted. Downloads require confirmation and are size-limited; optional SHA-256 checksums are supported."
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                <WrapPanel>
+                    <ui:Button Content="Edit asset catalog" Appearance="Primary" Click="OpenAssetCatalog_Click" Margin="0,0,8,8" />
+                    <ui:Button Content="Open asset folder" Click="OpenOutputFolder_Click" Margin="0,0,8,8" />
+                </WrapPanel>
+                <TextBlock Text="Wallpaper limit: 25 MB PNG. Video limit: 250 MB MP4. Files are saved in separate Wallpapers and Videos folders. Existing files are never overwritten."
+                           FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
