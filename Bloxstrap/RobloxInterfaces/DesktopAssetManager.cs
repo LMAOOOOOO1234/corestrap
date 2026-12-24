@@ -27,6 +27,7 @@ namespace Bloxstrap.RobloxInterfaces
         private const long MaxImageBytes = 25L * 1024 * 1024;
         private const long MaxAudioBytes = 30L * 1024 * 1024;
         private const long MaxTextBytes = 1024L * 1024;
+        private const long MaxInstallerBytes = 100L * 1024 * 1024;
 
         private static readonly SemaphoreSlim AssetActionSemaphore = new(1, 1);
 
@@ -78,6 +79,22 @@ namespace Bloxstrap.RobloxInterfaces
       ""url"": ""https://example.com/example-audio.mp3"",
       ""sha256"": """",
       ""enabled"": false
+    },
+    {
+      ""id"": ""example-installer-exe"",
+      ""type"": ""installer"",
+      ""fileName"": ""example-installer.exe"",
+      ""url"": ""https://example.com/example-installer.exe"",
+      ""sha256"": ""REPLACE_WITH_64_CHARACTER_SHA256"",
+      ""enabled"": false
+    },
+    {
+      ""id"": ""example-installer-msi"",
+      ""type"": ""installer"",
+      ""fileName"": ""example-installer.msi"",
+      ""url"": ""https://example.com/example-installer.msi"",
+      ""sha256"": ""REPLACE_WITH_64_CHARACTER_SHA256"",
+      ""enabled"": false
     }
   ]
 }
@@ -89,10 +106,10 @@ Edit assets.json and use direct HTTPS file URLs. The example entries are disable
 
 Each entry uses:
 - id: identifier sent by the Roblox experience; lowercase letters, numbers, hyphens and underscores
-- type: wallpaper, image, video, text, or audio
+- type: wallpaper, image, video, text, audio, or installer
 - fileName: a simple file name matching the type (.png, .mp4, .txt, or .mp3)
 - url: a direct HTTPS URL to the file (redirects are not followed)
-- sha256: optional 64-character SHA-256 checksum; recommended for every asset
+- sha256: optional 64-character SHA-256 checksum for media; REQUIRED for installer files
 - enabled: set to true to allow the ID to be requested
 
 Asset types and limits:
@@ -101,15 +118,19 @@ Asset types and limits:
 - video: MP4, up to 95 MiB; opens it with the default video player
 - text: UTF-8 TXT, up to 1 MiB; opens it with the default text editor
 - audio: MP3, WAV, OGG, or FLAC, up to 30 MB; opens it with the default audio player
+- installer: EXE or MSI, up to 100 MiB; downloads only and never runs it
 
-Files are saved under separate Wallpapers, Images, Videos, Text, and Audio folders.
+Files are saved under separate Wallpapers, Images, Videos, Text, Audio, and Installers folders.
 Existing files are never overwritten. Downloads are validated before they are opened.
 Confirmation prompts can be disabled in Corestrap Integrations settings. When disabled,
 any Roblox experience in the current session can request an enabled catalog asset.
 
-Executable files (.exe, .msi, scripts, and other runnable files) are not supported.
-The Roblox experience can request an ID only; it cannot provide a URL, file name,
-file path, or executable.
+Installer downloads always require a user confirmation, even when media confirmation is disabled.
+Installer entries must have a valid 64-character SHA-256 checksum. EXE and MSI files are
+saved under Installers and are NOT opened or executed by Corestrap. Verify and run them
+manually only when you trust their publisher and source. Scripts and other runnable file
+types are not supported.
+The Roblox experience can request an ID only; it cannot provide a URL, file name, or path.
 
 Example Roblox calls:
 send(""DownloadWallpaper"", { asset = ""blue-neon"" })
@@ -117,6 +138,7 @@ send(""DownloadAndOpenImage"", { asset = ""logo"" })
 send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
 send(""DownloadAndOpenText"", { asset = ""readme"" })
 send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
+send(""DownloadInstaller"", { asset = ""setup-exe"" })
 ";
 
         public static void EnsureCatalogExists()
@@ -163,6 +185,7 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                     "DownloadAndOpenVideo" => "video",
                     "DownloadAndOpenText" => "text",
                     "DownloadAndOpenAudio" => "audio",
+                    "DownloadInstaller" => "installer",
                     _ => String.Empty
                 };
 
@@ -186,6 +209,7 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                     "video" => "Videos",
                     "text" => "Text",
                     "audio" => "Audio",
+                    "installer" => "Installers",
                     _ => throw new InvalidOperationException("Unsupported asset type.")
                 };
 
@@ -199,6 +223,7 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                     "video" => MaxVideoBytes,
                     "text" => MaxTextBytes,
                     "audio" => MaxAudioBytes,
+                    "installer" => MaxInstallerBytes,
                     _ => 0
                 };
 
@@ -208,7 +233,8 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                     "image" => "download this PNG and open it with your default image viewer",
                     "video" => "download this MP4 and open it with your default video player",
                     "text" => "download this TXT file and open it with your default text editor",
-                    "audio" => "download this MP3 and open it with your default audio player",
+                    "audio" => "download this audio file and open it with your default audio player",
+                    "installer" => "download this installer file without running it",
                     _ => "download this approved asset"
                 };
 
@@ -216,7 +242,8 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                     ? "\n\nNo SHA-256 checksum is configured for this asset."
                     : "\n\nA SHA-256 checksum will be verified after download.";
 
-                if (!App.Settings.Prop.SkipDesktopAssetConfirmation)
+                bool isInstaller = expectedType == "installer";
+                if (isInstaller || !App.Settings.Prop.SkipDesktopAssetConfirmation)
                 {
                     if (Frontend.ShowMessageBox(
                         $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
@@ -240,6 +267,10 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                         App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and applied wallpaper '{asset.FileName}'.");
                     else
                         App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded '{asset.FileName}', but Windows could not apply it. Win32 error: {Marshal.GetLastWin32Error()}.");
+                }
+                else if (isInstaller)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded installer '{asset.FileName}' to '{downloadedPath}'. It was not executed.");
                 }
                 else
                 {
@@ -332,6 +363,7 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                 "video" => ".mp4",
                 "text" => ".txt",
                 "audio" when new[] { ".mp3", ".wav", ".ogg", ".flac" }.Contains(requestedExtension) => requestedExtension,
+                "installer" when new[] { ".exe", ".msi" }.Contains(requestedExtension) => requestedExtension,
                 _ => String.Empty
             };
 
@@ -361,6 +393,12 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                 System.Net.IPAddress.TryParse(uri.Host, out _))
             {
                 error = "url must be a direct HTTPS URL with no credentials or fragment";
+                return false;
+            }
+
+            if (type == "installer" && String.IsNullOrWhiteSpace(asset.Sha256))
+            {
+                error = "installer assets must have a SHA-256 checksum";
                 return false;
             }
 
@@ -586,6 +624,50 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                             header[1] == (byte)'L' &&
                             header[2] == (byte)'a' &&
                             header[3] == (byte)'C';
+
+                    return false;
+                }
+
+                if (type == "installer")
+                {
+                    using var stream = File.OpenRead(path);
+                    string extension = Path.GetExtension(path).ToLowerInvariant();
+
+                    if (extension == ".msi")
+                    {
+                        byte[] compoundFileHeader = { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 };
+                        byte[] header = new byte[compoundFileHeader.Length];
+                        if (stream.Read(header, 0, header.Length) != header.Length)
+                            return false;
+
+                        return header.SequenceEqual(compoundFileHeader);
+                    }
+
+                    if (extension == ".exe")
+                    {
+                        if (stream.Length < 64)
+                            return false;
+
+                        byte[] dosHeader = new byte[64];
+                        if (stream.Read(dosHeader, 0, dosHeader.Length) != dosHeader.Length ||
+                            dosHeader[0] != (byte)'M' ||
+                            dosHeader[1] != (byte)'Z')
+                            return false;
+
+                        int peOffset = BitConverter.ToInt32(dosHeader, 0x3C);
+                        if (peOffset < 64 || peOffset > stream.Length - 4)
+                            return false;
+
+                        stream.Position = peOffset;
+                        byte[] peSignature = new byte[4];
+                        if (stream.Read(peSignature, 0, peSignature.Length) != peSignature.Length)
+                            return false;
+
+                        return peSignature[0] == (byte)'P' &&
+                            peSignature[1] == (byte)'E' &&
+                            peSignature[2] == 0 &&
+                            peSignature[3] == 0;
+                    }
 
                     return false;
                 }
