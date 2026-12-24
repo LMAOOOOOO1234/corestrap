@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -23,6 +24,9 @@ namespace Bloxstrap.RobloxInterfaces
     {
         private const long MaxWallpaperBytes = 25L * 1024 * 1024;
         private const long MaxVideoBytes = 95L * 1024 * 1024;
+        private const long MaxImageBytes = 25L * 1024 * 1024;
+        private const long MaxAudioBytes = 30L * 1024 * 1024;
+        private const long MaxTextBytes = 1024L * 1024;
 
         private static readonly SemaphoreSlim AssetActionSemaphore = new(1, 1);
 
@@ -44,10 +48,34 @@ namespace Bloxstrap.RobloxInterfaces
       ""enabled"": false
     },
     {
+      ""id"": ""example-image"",
+      ""type"": ""image"",
+      ""fileName"": ""example-image.png"",
+      ""url"": ""https://example.com/example-image.png"",
+      ""sha256"": """",
+      ""enabled"": false
+    },
+    {
       ""id"": ""example-video"",
       ""type"": ""video"",
       ""fileName"": ""example-video.mp4"",
       ""url"": ""https://example.com/example-video.mp4"",
+      ""sha256"": """",
+      ""enabled"": false
+    },
+    {
+      ""id"": ""example-text"",
+      ""type"": ""text"",
+      ""fileName"": ""example-text.txt"",
+      ""url"": ""https://example.com/example-text.txt"",
+      ""sha256"": """",
+      ""enabled"": false
+    },
+    {
+      ""id"": ""example-audio"",
+      ""type"": ""audio"",
+      ""fileName"": ""example-audio.mp3"",
+      ""url"": ""https://example.com/example-audio.mp3"",
       ""sha256"": """",
       ""enabled"": false
     }
@@ -57,31 +85,38 @@ namespace Bloxstrap.RobloxInterfaces
 
         private const string CatalogReadme = @"CORESTRAP DESKTOP ASSET CATALOG
 
-Edit assets.json and replace the example entries with direct HTTPS file URLs.
-The example entries are disabled and do not download anything.
+Edit assets.json and use direct HTTPS file URLs. The example entries are disabled.
 
 Each entry uses:
 - id: identifier sent by the Roblox experience; lowercase letters, numbers, hyphens and underscores
-- type: ""wallpaper"" or ""video""
-- fileName: a simple file name ending in .png for wallpapers or .mp4 for videos
+- type: wallpaper, image, video, text, or audio
+- fileName: a simple file name matching the type (.png, .mp4, .txt, or .mp3)
 - url: a direct HTTPS URL to the file (redirects are not followed)
 - sha256: optional 64-character SHA-256 checksum; recommended for every asset
 - enabled: set to true to allow the ID to be requested
 
-Limits:
-- wallpapers: PNG only, up to 25 MB, maximum 20 million pixels
-- videos: MP4 only, up to 95 MiB (GitHub repository file limit is 100 MiB)
-- files are saved under Wallpapers or Videos inside this folder
-- existing files are never overwritten
-- every download asks for confirmation before it starts
-- a wallpaper is applied or a video is opened only after validation succeeds
+Asset types and limits:
+- wallpaper: PNG, up to 25 MB; applies it as the Windows wallpaper
+- image: PNG, up to 25 MB; opens it with the default image viewer
+- video: MP4, up to 95 MiB; opens it with the default video player
+- text: UTF-8 TXT, up to 1 MiB; opens it with the default text editor
+- audio: MP3, up to 30 MB; opens it with the default audio player
 
-The Roblox experience can request an ID only. It cannot provide or change a URL,
-file name, file path, or executable.
+Files are saved under separate Wallpapers, Images, Videos, Text, and Audio folders.
+Existing files are never overwritten. Downloads are validated before they are opened.
+Confirmation prompts can be disabled in Corestrap Integrations settings. When disabled,
+any Roblox experience in the current session can request an enabled catalog asset.
+
+Executable files (.exe, .msi, scripts, and other runnable files) are not supported.
+The Roblox experience can request an ID only; it cannot provide a URL, file name,
+file path, or executable.
 
 Example Roblox calls:
 send(""DownloadWallpaper"", { asset = ""blue-neon"" })
+send(""DownloadAndOpenImage"", { asset = ""logo"" })
 send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
+send(""DownloadAndOpenText"", { asset = ""readme"" })
+send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
 ";
 
         public static void EnsureCatalogExists()
@@ -121,10 +156,20 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                     return;
                 }
 
-                string expectedType = command == "DownloadWallpaper" ? "wallpaper" : "video";
-                if (!String.Equals(asset.Type, expectedType, StringComparison.OrdinalIgnoreCase))
+                string expectedType = command switch
                 {
-                    App.Logger.WriteLine("BloxstrapRpcReader", $"Asset ID '{assetId}' is not a {expectedType} asset.");
+                    "DownloadWallpaper" => "wallpaper",
+                    "DownloadAndOpenImage" => "image",
+                    "DownloadAndOpenVideo" => "video",
+                    "DownloadAndOpenText" => "text",
+                    "DownloadAndOpenAudio" => "audio",
+                    _ => String.Empty
+                };
+
+                if (String.IsNullOrEmpty(expectedType) ||
+                    !String.Equals(asset.Type, expectedType, StringComparison.OrdinalIgnoreCase))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Asset ID '{assetId}' does not match the requested asset type.");
                     return;
                 }
 
@@ -134,26 +179,57 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                     return;
                 }
 
-                string directoryName = expectedType == "wallpaper" ? "Wallpapers" : "Videos";
+                string directoryName = expectedType switch
+                {
+                    "wallpaper" => "Wallpapers",
+                    "image" => "Images",
+                    "video" => "Videos",
+                    "text" => "Text",
+                    "audio" => "Audio",
+                    _ => throw new InvalidOperationException("Unsupported asset type.")
+                };
+
                 string outputDirectory = Path.Combine(DesktopActionsDirectory, directoryName);
                 string destination = Path.Combine(outputDirectory, asset.FileName);
 
-                long maxBytes = expectedType == "wallpaper" ? MaxWallpaperBytes : MaxVideoBytes;
-                string actionText = expectedType == "wallpaper"
-                    ? "download this PNG and set it as your Windows desktop wallpaper"
-                    : "download this MP4 and open it with your default video player";
+                long maxBytes = expectedType switch
+                {
+                    "wallpaper" => MaxWallpaperBytes,
+                    "image" => MaxImageBytes,
+                    "video" => MaxVideoBytes,
+                    "text" => MaxTextBytes,
+                    "audio" => MaxAudioBytes,
+                    _ => 0
+                };
+
+                string actionText = expectedType switch
+                {
+                    "wallpaper" => "download this PNG and set it as your Windows desktop wallpaper",
+                    "image" => "download this PNG and open it with your default image viewer",
+                    "video" => "download this MP4 and open it with your default video player",
+                    "text" => "download this TXT file and open it with your default text editor",
+                    "audio" => "download this MP3 and open it with your default audio player",
+                    _ => "download this approved asset"
+                };
 
                 string checksumNote = String.IsNullOrWhiteSpace(asset.Sha256)
                     ? "\n\nNo SHA-256 checksum is configured for this asset."
                     : "\n\nA SHA-256 checksum will be verified after download.";
 
-                if (Frontend.ShowMessageBox(
-                    $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
-                    MessageBoxImage.Warning,
-                    MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                if (!App.Settings.Prop.SkipDesktopAssetConfirmation)
                 {
-                    App.Logger.WriteLine("BloxstrapRpcReader", $"User declined asset request '{assetId}'.");
-                    return;
+                    if (Frontend.ShowMessageBox(
+                        $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
+                        MessageBoxImage.Warning,
+                        MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                    {
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"User declined asset request '{assetId}'.");
+                        return;
+                    }
+                }
+                else
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Automatic confirmation bypass is enabled for catalog asset '{assetId}'.");
                 }
 
                 string downloadedPath = await DownloadAssetAsync(asset, uri!, expectedType, extension, destination, maxBytes).ConfigureAwait(false);
@@ -167,13 +243,14 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                 }
                 else
                 {
+                    // Only catalogued, validated non-executable media/document types reach this point.
                     Process.Start(new ProcessStartInfo
                     {
                         FileName = downloadedPath,
                         UseShellExecute = true
                     });
 
-                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and opened video '{asset.FileName}'.");
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and opened {expectedType} asset '{asset.FileName}'.");
                 }
             }
             catch (Exception ex)
@@ -246,16 +323,22 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                 return false;
             }
 
-            bool isWallpaper = String.Equals(asset.Type, "wallpaper", StringComparison.OrdinalIgnoreCase);
-            bool isVideo = String.Equals(asset.Type, "video", StringComparison.OrdinalIgnoreCase);
-
-            if (!isWallpaper && !isVideo)
+            string type = asset.Type?.Trim().ToLowerInvariant() ?? String.Empty;
+            extension = type switch
             {
-                error = "type must be wallpaper or video";
+                "wallpaper" => ".png",
+                "image" => ".png",
+                "video" => ".mp4",
+                "text" => ".txt",
+                "audio" => ".mp3",
+                _ => String.Empty
+            };
+
+            if (String.IsNullOrEmpty(extension))
+            {
+                error = "type must be wallpaper, image, video, text, or audio; executable files are not supported";
                 return false;
             }
-
-            extension = isWallpaper ? ".png" : ".mp4";
 
             if (String.IsNullOrWhiteSpace(asset.FileName) ||
                 !String.Equals(Path.GetFileName(asset.FileName), asset.FileName, StringComparison.Ordinal) ||
@@ -394,6 +477,10 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                 if (!File.Exists(path))
                     return false;
 
+                var fileInfo = new FileInfo(path);
+                if (type == "text" && (fileInfo.Length == 0 || fileInfo.Length > MaxTextBytes))
+                    return false;
+
                 if (!String.IsNullOrWhiteSpace(expectedSha256))
                 {
                     using var hashStream = File.OpenRead(path);
@@ -404,9 +491,15 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                         return false;
                 }
 
-                if (type == "wallpaper")
+                if (type == "wallpaper" || type == "image")
                 {
                     using var stream = File.OpenRead(path);
+                    byte[] signature = new byte[8];
+                    if (stream.Read(signature, 0, signature.Length) != signature.Length ||
+                        !signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+                        return false;
+
+                    stream.Position = 0;
                     var decoder = BitmapDecoder.Create(
                         stream,
                         BitmapCreateOptions.PreservePixelFormat,
@@ -435,6 +528,43 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
                         header[5] == (byte)'t' &&
                         header[6] == (byte)'y' &&
                         header[7] == (byte)'p';
+                }
+
+                if (type == "audio")
+                {
+                    using var stream = File.OpenRead(path);
+                    if (stream.Length < 4)
+                        return false;
+
+                    byte[] header = new byte[3];
+                    if (stream.Read(header, 0, header.Length) != header.Length)
+                        return false;
+
+                    bool hasId3Tag = header[0] == (byte)'I' &&
+                        header[1] == (byte)'D' &&
+                        header[2] == (byte)'3';
+
+                    bool hasMpegFrameSync = header[0] == 0xFF &&
+                        (header[1] & 0xE0) == 0xE0;
+
+                    return hasId3Tag || hasMpegFrameSync;
+                }
+
+                if (type == "text")
+                {
+                    byte[] bytes = File.ReadAllBytes(path);
+                    if (bytes.Any(value => value == 0))
+                        return false;
+
+                    try
+                    {
+                        _ = new UTF8Encoding(false, true).GetString(bytes);
+                        return true;
+                    }
+                    catch (DecoderFallbackException)
+                    {
+                        return false;
+                    }
                 }
 
                 return false;
