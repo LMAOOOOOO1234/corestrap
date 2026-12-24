@@ -61,6 +61,7 @@
                     <ui:NavigationItem Content="{x:Static resources:Strings.Common_Shortcuts}" PageType="{x:Type pages:ShortcutsPage}" Icon="Apps28" Tag="shortcuts" />
                     <ui:NavigationItem Content="Window Manager" PageType="{x:Type pages:WindowManagerPage}" Icon="Apps28" Tag="windowmanager" />
                     <ui:NavigationItem Content="Video Preview" PageType="{x:Type pages:VideoPreviewPage}" Icon="PlaySettings20" Tag="videopreview" />
+                    <ui:NavigationItem Content="Desktop Actions" PageType="{x:Type pages:DesktopActionsPage}" Icon="Apps28" Tag="desktopactions" />
 
                     <ui:NavigationItem Content="{x:Static resources:Strings.Menu_FastFlagEditor_Title}" PageType="{x:Type pages:FastFlagEditorPage}" Tag="fastflageditor" Visibility="Collapsed" />
                 </ui:NavigationFluent.Items>
