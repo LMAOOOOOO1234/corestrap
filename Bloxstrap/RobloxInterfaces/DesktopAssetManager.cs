@@ -97,10 +97,10 @@ Each entry uses:
 
 Asset types and limits:
 - wallpaper: PNG, up to 25 MB; applies it as the Windows wallpaper
-- image: PNG, up to 25 MB; opens it with the default image viewer
+- image: PNG, JPG, JPEG, GIF, or BMP, up to 25 MB; opens it with the default image viewer
 - video: MP4, up to 95 MiB; opens it with the default video player
 - text: UTF-8 TXT, up to 1 MiB; opens it with the default text editor
-- audio: MP3, up to 30 MB; opens it with the default audio player
+- audio: MP3, WAV, OGG, or FLAC, up to 30 MB; opens it with the default audio player
 
 Files are saved under separate Wallpapers, Images, Videos, Text, and Audio folders.
 Existing files are never overwritten. Downloads are validated before they are opened.
@@ -324,13 +324,14 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
             }
 
             string type = asset.Type?.Trim().ToLowerInvariant() ?? String.Empty;
+            string requestedExtension = Path.GetExtension(asset.FileName ?? String.Empty).ToLowerInvariant();
             extension = type switch
             {
                 "wallpaper" => ".png",
-                "image" => ".png",
+                "image" when new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp" }.Contains(requestedExtension) => requestedExtension,
                 "video" => ".mp4",
                 "text" => ".txt",
-                "audio" => ".mp3",
+                "audio" when new[] { ".mp3", ".wav", ".ogg", ".flac" }.Contains(requestedExtension) => requestedExtension,
                 _ => String.Empty
             };
 
@@ -494,12 +495,17 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                 if (type == "wallpaper" || type == "image")
                 {
                     using var stream = File.OpenRead(path);
-                    byte[] signature = new byte[8];
-                    if (stream.Read(signature, 0, signature.Length) != signature.Length ||
-                        !signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
-                        return false;
 
-                    stream.Position = 0;
+                    if (type == "wallpaper")
+                    {
+                        byte[] signature = new byte[8];
+                        if (stream.Read(signature, 0, signature.Length) != signature.Length ||
+                            !signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+                            return false;
+
+                        stream.Position = 0;
+                    }
+
                     var decoder = BitmapDecoder.Create(
                         stream,
                         BitmapCreateOptions.PreservePixelFormat,
@@ -533,21 +539,51 @@ send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
                 if (type == "audio")
                 {
                     using var stream = File.OpenRead(path);
-                    if (stream.Length < 4)
+                    if (stream.Length < 12)
                         return false;
 
-                    byte[] header = new byte[3];
+                    byte[] header = new byte[12];
                     if (stream.Read(header, 0, header.Length) != header.Length)
                         return false;
 
-                    bool hasId3Tag = header[0] == (byte)'I' &&
-                        header[1] == (byte)'D' &&
-                        header[2] == (byte)'3';
+                    string extension = Path.GetExtension(path).ToLowerInvariant();
+                    if (extension == ".mp3")
+                    {
+                        bool hasId3Tag = header[0] == (byte)'I' &&
+                            header[1] == (byte)'D' &&
+                            header[2] == (byte)'3';
 
-                    bool hasMpegFrameSync = header[0] == 0xFF &&
-                        (header[1] & 0xE0) == 0xE0;
+                        bool hasMpegFrameSync = header[0] == 0xFF &&
+                            (header[1] & 0xE0) == 0xE0;
 
-                    return hasId3Tag || hasMpegFrameSync;
+                        return hasId3Tag || hasMpegFrameSync;
+                    }
+
+                    if (extension == ".wav")
+                    {
+                        return header[0] == (byte)'R' &&
+                            header[1] == (byte)'I' &&
+                            header[2] == (byte)'F' &&
+                            header[3] == (byte)'F' &&
+                            header[8] == (byte)'W' &&
+                            header[9] == (byte)'A' &&
+                            header[10] == (byte)'V' &&
+                            header[11] == (byte)'E';
+                    }
+
+                    if (extension == ".ogg")
+                        return header[0] == (byte)'O' &&
+                            header[1] == (byte)'g' &&
+                            header[2] == (byte)'g' &&
+                            header[3] == (byte)'S';
+
+                    if (extension == ".flac")
+                        return header[0] == (byte)'f' &&
+                            header[1] == (byte)'L' &&
+                            header[2] == (byte)'a' &&
+                            header[3] == (byte)'C';
+
+                    return false;
                 }
 
                 if (type == "text")
