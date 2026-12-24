@@ -32,6 +32,7 @@ namespace Bloxstrap.Models.Persistable
         public bool ShowServerDetails { get; set; } = false;
         public ObservableCollection<CustomIntegration> CustomIntegrations { get; set; } = new();
         public bool EnableBloxstrapRPC { get; set; } = false;
+        public bool EnableDesktopActionsRPC { get; set; } = false;
 
         // mod preset configuration
         public bool UseDisableAppPatch { get; set; } = false;
