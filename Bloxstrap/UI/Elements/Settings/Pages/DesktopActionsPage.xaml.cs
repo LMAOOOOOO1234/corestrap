@@ -56,7 +56,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "explorer.exe",
-                    Arguments = $"\\"{_outputDirectory}\\"",
+                    Arguments = "\"" + _outputDirectory + "\"",
                     UseShellExecute = true
                 });
 
@@ -135,7 +135,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "notepad.exe",
-                    Arguments = $"\\"{destination}\\"",
+                    Arguments = "\"" + destination + "\"",
                     UseShellExecute = true
                 });
 
