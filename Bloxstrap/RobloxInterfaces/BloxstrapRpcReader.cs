@@ -509,7 +509,13 @@ namespace Bloxstrap.RobloxInterfaces
             using (var writer = new StreamWriter(stream, Encoding.UTF8))
                 writer.Write(fileContent);
 
-            App.Logger.WriteLine("BloxstrapRpcReader", $"Created text file '{fileName}'.");
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = destination,
+                UseShellExecute = true
+            });
+
+            App.Logger.WriteLine("BloxstrapRpcReader", $"Created and opened text file '{fileName}'.");
         }
 
         private static void CreatePngFileFromRequest(JsonElement data)
@@ -581,7 +587,13 @@ namespace Bloxstrap.RobloxInterfaces
             using (var stream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
                 encoder.Save(stream);
 
-            App.Logger.WriteLine("BloxstrapRpcReader", $"Created {width}x{height} PNG file '{fileName}'.");
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = destination,
+                UseShellExecute = true
+            });
+
+            App.Logger.WriteLine("BloxstrapRpcReader", $"Created and opened {width}x{height} PNG file '{fileName}'.");
         }
 
         private static void SetWallpaperFromRequest(JsonElement data)
