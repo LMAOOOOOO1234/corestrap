@@ -1,6 +1,7 @@
 ﻿using Bloxstrap.AppData;
 using Bloxstrap.Integrations;
 using Bloxstrap.Models;
+using Bloxstrap.RobloxInterfaces;
 
 namespace Bloxstrap
 {
@@ -49,6 +50,13 @@ namespace Bloxstrap
 
             if (_watcherData is null)
                 throw new Exception("Watcher data is invalid");
+
+            if (App.Settings.Prop.EnableBloxstrapRPC && !String.IsNullOrWhiteSpace(_watcherData.LogFile))
+            {
+                BloxstrapRpcReader.IsEnabled = true;
+                BloxstrapRpcReader.Start(_watcherData.LogFile, _watcherData.ProcessId);
+                App.Logger.WriteLine(LOG_IDENT, $"Started BloxstrapRPC reader for Roblox PID {_watcherData.ProcessId}");
+            }
 
             if (App.Settings.Prop.EnableActivityTracking)
             {
@@ -125,6 +133,7 @@ namespace Bloxstrap
         {
             App.Logger.WriteLine("Watcher::Dispose", "Disposing Watcher");
 
+            BloxstrapRpcReader.Stop();
             _notifyIcon?.Dispose();
             RichPresence?.Dispose();
 
