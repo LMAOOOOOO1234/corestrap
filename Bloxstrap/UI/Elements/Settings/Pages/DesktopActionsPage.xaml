@@ -26,7 +26,7 @@
             <StackPanel>
                 <TextBlock Text="Game-driven desktop actions" FontSize="18" FontWeight="Medium" Margin="0,0,0,8" />
                 <CheckBox x:Name="EnableDesktopRpcCheckBox" Content="Allow Roblox experiences to request desktop actions" Checked="EnableDesktopRpcCheckBox_Changed" Unchecked="EnableDesktopRpcCheckBox_Changed" />
-                <TextBlock Text="Takes effect the next time you launch Roblox. Even when enabled, file creation and wallpaper changes show a confirmation prompt. Only enable this for experiences you trust." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Text="Takes effect the next time you launch Roblox. This is a global switch, not a per-game trust list: any experience running in your Roblox session can request the allowlisted actions. File creation and wallpaper changes always show a confirmation prompt." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                 <TextBlock Text="Supported requests: OpenNotepad, OpenCalculator, OpenOutputFolder, CreateTextFile, CreatePngFile, SetWallpaper." FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
         </Border>
