@@ -109,9 +109,8 @@ namespace Bloxstrap.RobloxInterfaces
 
             try
             {
-                // Start at the end so old messages are never replayed as new commands.
-                using (var initialStream = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    position = initialStream.Length;
+                // This is the fresh log file captured for this launch. Read from the beginning
+                // so commands printed immediately after Roblox starts are not missed.
 
                 while (!cancellationToken.IsCancellationRequested)
                 {
@@ -203,7 +202,12 @@ namespace Bloxstrap.RobloxInterfaces
 
         private static void ProcessLogLine(string line)
         {
-            if (!line.StartsWith(MessagePrefix, StringComparison.Ordinal))
+            int prefixIndex = line.IndexOf(MessagePrefix, StringComparison.Ordinal);
+            if (prefixIndex < 0)
+                return;
+
+            string jsonPayload = line.Substring(prefixIndex + MessagePrefix.Length).Trim();
+            if (jsonPayload.Length == 0)
                 return;
 
             lock (SyncRoot)
@@ -214,7 +218,7 @@ namespace Bloxstrap.RobloxInterfaces
 
             try
             {
-                using JsonDocument document = JsonDocument.Parse(line.Substring(MessagePrefix.Length));
+                using JsonDocument document = JsonDocument.Parse(jsonPayload);
                 JsonElement root = document.RootElement;
 
                 if (!root.TryGetProperty("command", out JsonElement commandElement) ||
@@ -242,7 +246,10 @@ namespace Bloxstrap.RobloxInterfaces
             IntPtr window = FindRobloxWindow(_processId);
 
             if (window == IntPtr.Zero)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"No top-level Roblox window was found for PID {_processId}; ignored '{command}'.");
                 return;
+            }
 
             CaptureOriginalWindow(window);
 
@@ -286,21 +293,33 @@ namespace Bloxstrap.RobloxInterfaces
             }
         }
 
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
         private static IntPtr FindRobloxWindow(int processId)
         {
-            try
+            IntPtr result = IntPtr.Zero;
+
+            EnumWindows((hWnd, _) =>
             {
-                using var process = Process.GetProcessById(processId);
-                return process.HasExited ? IntPtr.Zero : process.MainWindowHandle;
-            }
-            catch (ArgumentException)
-            {
-                return IntPtr.Zero;
-            }
-            catch (InvalidOperationException)
-            {
-                return IntPtr.Zero;
-            }
+                GetWindowThreadProcessId(hWnd, out uint windowProcessId);
+                if (windowProcessId == (uint)processId && IsWindowVisible(hWnd))
+                {
+                    result = hWnd;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            return result;
         }
 
         private static void CaptureOriginalWindow(IntPtr window)
@@ -340,7 +359,14 @@ namespace Bloxstrap.RobloxInterfaces
 
             if (SetWindowPos(window, IntPtr.Zero, target.Left, target.Top, width, height,
                 SwpNoZOrder | SwpNoActivate | SwpShowWindow))
+            {
                 _lastWindowRect = target;
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Applied SetWindow: {width}x{height} at ({target.Left}, {target.Top}).");
+            }
+            else
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"SetWindow failed with Win32 error {Marshal.GetLastWin32Error()}.");
+            }
         }
 
         private static void RestoreWindow(IntPtr window)
