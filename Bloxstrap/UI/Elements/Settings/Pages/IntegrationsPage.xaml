@@ -200,7 +200,7 @@
         <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
             <StackPanel>
                 <TextBlock Text="Installers" FontSize="16" FontWeight="Medium" />
-                <TextBlock Text="EXE and MSI downloads only. Every installer requires a SHA-256 checksum and an explicit confirmation, even when media confirmations are disabled. Files are saved in Installers and are never launched automatically."
+                <TextBlock Text="EXE and MSI downloads only. Every download requires confirmation, followed by a separate confirmation before launching. SHA-256 is optional; file signatures are still checked. Files are saved in Installers."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
                 <TextBlock Text="Command: DownloadInstaller" FontSize="12" Margin="0,6,0,0" />
                 <TextBlock Text="BAT, CMD, PowerShell scripts and other runnable file types remain unsupported."
