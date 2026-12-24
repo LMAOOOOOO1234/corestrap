@@ -13,10 +13,27 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             "Corestrap",
             "DesktopActions");
 
+        private bool _loadingDesktopRpcSetting = true;
+
         public DesktopActionsPage()
         {
             InitializeComponent();
             OutputFolderTextBlock.Text = $"Created files are saved in: {_outputDirectory}";
+            EnableDesktopRpcCheckBox.IsChecked = App.Settings.Prop.EnableDesktopActionsRPC;
+            _loadingDesktopRpcSetting = false;
+        }
+
+        private void EnableDesktopRpcCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingDesktopRpcSetting)
+                return;
+
+            App.Settings.Prop.EnableDesktopActionsRPC = EnableDesktopRpcCheckBox.IsChecked == true;
+            App.Settings.Save();
+
+            StatusTextBlock.Text = App.Settings.Prop.EnableDesktopActionsRPC
+                ? "Game-triggered desktop actions enabled. Restart Roblox for this setting to take effect."
+                : "Game-triggered desktop actions disabled. Restart Roblox if a session is already running.";
         }
 
         private void OpenNotepad_Click(object sender, RoutedEventArgs e)
