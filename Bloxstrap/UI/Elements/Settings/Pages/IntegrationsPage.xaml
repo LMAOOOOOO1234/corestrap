@@ -231,7 +231,7 @@
                 <TextBlock Text="EXE and MSI downloads only. Every download requires confirmation, followed by a separate confirmation before launching. SHA-256 is optional; file signatures are still checked. Files are saved in Installers."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
                 <TextBlock Text="Command: DownloadInstaller" FontSize="12" Margin="0,6,0,0" />
-                <TextBlock Text="BAT, CMD, PowerShell scripts and other runnable file types remain unsupported."
+                <TextBlock Text="DownloadAsset can save other file types, but it never opens or executes them. EXE and MSI files must use DownloadInstaller, which requires separate download and launch confirmations."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,6,0,0" />
             </StackPanel>
         </Border>
