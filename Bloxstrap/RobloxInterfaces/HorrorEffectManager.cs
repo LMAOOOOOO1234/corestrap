@@ -400,12 +400,17 @@ namespace Bloxstrap.RobloxInterfaces
 
             StopVideo();
 
+            double volume = GetDouble(data, "volume", 0.8d, 0d, 1d);
+            bool loop = GetBool(data, "loop", false);
+
             var player = new MediaElement
             {
                 LoadedBehavior = MediaState.Manual,
                 UnloadedBehavior = MediaState.Stop,
                 Stretch = Stretch.Uniform,
-                Volume = GetDouble(data, "volume", 0.8d, 0d, 1d)
+                Volume = volume,
+                IsMuted = false,
+                ScrubbingEnabled = true
             };
 
             var root = new Grid { Background = Brushes.Black };
@@ -421,20 +426,48 @@ namespace Bloxstrap.RobloxInterfaces
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(16),
-                Padding = new Thickness(8)
+                Padding = new Thickness(8),
+                IsHitTestVisible = false
             };
             root.Children.Add(hint);
 
-            Window window = CreateFullscreenWindow(root, "Corestrap video");
+            // Delay showing/starting the media until the MediaElement is in a loaded window.
+            Window window = CreateFullscreenWindow(root, "Corestrap video", false);
             _videoWindow = window;
             _videoPlayer = player;
 
-            player.MediaOpened += (_, _) => player.Play();
+            player.MediaOpened += (_, _) =>
+            {
+                player.IsMuted = false;
+                player.Volume = volume;
+                player.Play();
+
+                string audioState = player.HasAudio ? "audio track detected" : "no audio track detected";
+                App.Logger.WriteLine("BloxstrapRpcReader",
+                    $"Opened video '{Path.GetFileName(path)}' ({audioState}, video={player.HasVideo}, volume={player.Volume:0.00}).");
+            };
+
             player.MediaFailed += (_, args) =>
             {
-                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not play video: {args.ErrorException?.Message}");
+                string error = args.ErrorException?.GetBaseException().Message ?? "Unknown media decoder error.";
+                App.Logger.WriteLine("BloxstrapRpcReader",
+                    $"Could not play video '{Path.GetFileName(path)}': {error}");
                 StopVideo();
             };
+
+            if (loop)
+            {
+                player.MediaEnded += (_, _) =>
+                {
+                    player.Position = TimeSpan.Zero;
+                    player.Play();
+                };
+            }
+            else
+            {
+                player.MediaEnded += (_, _) =>
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Finished playing video '{Path.GetFileName(path)}'.");
+            }
 
             window.KeyDown += (_, e) =>
             {
@@ -442,13 +475,23 @@ namespace Bloxstrap.RobloxInterfaces
                     StopVideo();
             };
 
-            player.Source = new Uri(path, UriKind.Absolute);
-            if (GetBool(data, "loop", false))
-                player.MediaEnded += (_, _) =>
+            window.Loaded += (_, _) =>
+            {
+                try
                 {
-                    player.Position = TimeSpan.Zero;
-                    player.Play();
-                };
+                    player.Source = new Uri(path, UriKind.Absolute);
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Loading local MP4 '{Path.GetFileName(path)}'.");
+                }
+                catch (Exception ex)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader",
+                        $"Could not load video '{Path.GetFileName(path)}': {ex.Message}");
+                    StopVideo();
+                }
+            };
+
+            window.Show();
+            window.Activate();
         }
 
         public static void PauseVideo()
@@ -661,7 +704,7 @@ namespace Bloxstrap.RobloxInterfaces
             return true;
         }
 
-        private static Window CreateFullscreenWindow(UIElement content, string title)
+        private static Window CreateFullscreenWindow(UIElement content, string title, bool show = true)
         {
             var window = new Window
             {
@@ -677,7 +720,9 @@ namespace Bloxstrap.RobloxInterfaces
             };
 
             RegisterWindow(window);
-            window.Show();
+            if (show)
+                window.Show();
+
             return window;
         }
 
