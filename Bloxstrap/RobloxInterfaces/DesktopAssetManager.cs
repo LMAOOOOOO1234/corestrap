@@ -131,7 +131,7 @@ Asset types and limits:
 - file: any file extension, up to 100 MiB; saved in Files and never opened or executed by Corestrap
 
 Files are saved under separate Wallpapers, Images, Videos, Text, Audio, Installers, and Files folders.
-Existing files are never overwritten. Downloads are validated before they are opened or saved.
+Existing files are never overwritten. Media and installers are validated before use; generic file downloads are size-limited and are never opened or executed by Corestrap.
 Media confirmation prompts can be disabled in Corestrap Integrations settings. Installer
 confirmation is always required. Any experience in the current session can request an
 enabled catalog asset.
@@ -245,7 +245,7 @@ send(""DownloadAsset"", { asset = ""custom-data-file"" })
 
                 string actionText = expectedType switch
                 {
-                    "wallpaper" => "download this PNG and set it as your Windows desktop wallpaper",
+                    "wallpaper" => "download and set this Windows desktop wallpaper (PNG is static; GIF is animated)",
                     "image" => "download this PNG and open it with your default image viewer",
                     "video" => "download this MP4 and open it with your default video player",
                     "text" => "download this TXT file and open it with your default text editor",
@@ -417,7 +417,7 @@ send(""DownloadAsset"", { asset = ""custom-data-file"" })
                 _ => String.Empty
             };
 
-            if (String.IsNullOrEmpty(extension))
+            if (String.IsNullOrEmpty(extension) && type != "file")
             {
                 error = "type must be wallpaper, image, video, text, audio, installer (.exe/.msi), or file";
                 return false;
