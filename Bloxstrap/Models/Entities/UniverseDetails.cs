@@ -42,10 +42,21 @@
             {
                 long id = long.Parse(strId);
 
+                GameDetailResponse? gameDetails = gameDetailResponse.Data.FirstOrDefault(x => x.Id == id);
+                ThumbnailResponse? thumbnail = universeThumbnailResponse.Data.FirstOrDefault(x => x.TargetId == id);
+
+                if (gameDetails is null || thumbnail is null)
+                {
+                    App.Logger.WriteLine(
+                        "UniverseDetails",
+                        $"Roblox API did not return complete game details for universe ID {id}; skipping this entry.");
+                    continue;
+                }
+
                 _cache.Add(new UniverseDetails
                 {
-                    Data = gameDetailResponse.Data.Where(x => x.Id == id).First(),
-                    Thumbnail = universeThumbnailResponse.Data.Where(x => x.TargetId == id).First(),
+                    Data = gameDetails,
+                    Thumbnail = thumbnail,
                 });
             }
         }
