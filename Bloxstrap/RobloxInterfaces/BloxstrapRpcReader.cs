@@ -44,6 +44,7 @@ namespace Bloxstrap.RobloxInterfaces
         private static bool _enabled;
         private static bool _desktopActionsEnabled;
         private static DateTime _lastDesktopActionUtc = DateTime.MinValue;
+        private static DateTime _lastCustomActionUtc = DateTime.MinValue;
         private static int _processId;
 
         private static NativeRect? _originalWindowRect;
@@ -264,6 +265,18 @@ namespace Bloxstrap.RobloxInterfaces
 
         private static void ExecuteCommand(string command, JsonElement data)
         {
+            if (String.Equals(command, "RunCustomAction", StringComparison.Ordinal))
+            {
+                if (!IsDesktopActionsEnabled)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", "Ignored RunCustomAction because desktop actions are disabled.");
+                    return;
+                }
+
+                ExecuteCustomAction(data);
+                return;
+            }
+
             if (IsDesktopActionCommand(command))
             {
                 if (!IsDesktopActionsEnabled)
@@ -333,6 +346,32 @@ namespace Bloxstrap.RobloxInterfaces
             }
         }
 
+
+        private static void ExecuteCustomAction(JsonElement data)
+        {
+            if (!TryGetString(data, "id", out string actionId))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "RunCustomAction requires a string 'id' value.");
+                return;
+            }
+
+            lock (SyncRoot)
+            {
+                if (DateTime.UtcNow - _lastCustomActionUtc < TimeSpan.FromMilliseconds(250))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Rate-limited custom action '{actionId}'.");
+                    return;
+                }
+
+                _lastCustomActionUtc = DateTime.UtcNow;
+            }
+
+            if (!CustomActionManager.TryResolveAction(actionId, out string actionCommand, out JsonElement actionData))
+                return;
+
+            App.Logger.WriteLine("BloxstrapRpcReader", $"Running custom action '{actionId}' using '{actionCommand}'.");
+            ExecuteCommand(actionCommand, actionData);
+        }
 
         private static bool IsDesktopActionCommand(string command)
         {
