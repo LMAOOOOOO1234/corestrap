@@ -112,6 +112,26 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             }
         }
 
+        private void OpenSoundCatalog_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                DesktopAudioManager.EnsureCatalogExists();
+                string catalogPath = Path.Combine(_desktopActionsDirectory, "sounds.json");
+
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "notepad.exe",
+                    Arguments = "\"" + catalogPath + "\"",
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                Frontend.ShowMessageBox($"Could not open the sound catalog: {ex.Message}", MessageBoxImage.Error, MessageBoxButton.OK);
+            }
+        }
+
         private void OpenAssetFolder_Click(object sender, RoutedEventArgs e)
         {
             try
