@@ -436,7 +436,6 @@ namespace Bloxstrap.RobloxInterfaces
             try
             {
                 player?.Stop();
-                player?.Close();
             }
             catch (InvalidOperationException)
             {
