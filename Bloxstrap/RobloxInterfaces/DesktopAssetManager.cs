@@ -28,6 +28,7 @@ namespace Bloxstrap.RobloxInterfaces
         private const long MaxAudioBytes = 30L * 1024 * 1024;
         private const long MaxTextBytes = 1024L * 1024;
         private const long MaxInstallerBytes = 100L * 1024 * 1024;
+        private const long MaxFileBytes = 100L * 1024 * 1024;
 
         private static readonly SemaphoreSlim AssetActionSemaphore = new(1, 1);
 
@@ -95,6 +96,14 @@ namespace Bloxstrap.RobloxInterfaces
       ""url"": ""https://example.com/example-installer.msi"",
       ""sha256"": """",
       ""enabled"": false
+    },
+    {
+      ""id"": ""example-file"",
+      ""type"": ""file"",
+      ""fileName"": ""example-data.json"",
+      ""url"": ""https://example.com/example-data.json"",
+      ""sha256"": """",
+      ""enabled"": false
     }
   ]
 }
@@ -106,21 +115,22 @@ Edit assets.json and use direct HTTPS file URLs. The example entries are disable
 
 Each entry uses:
 - id: identifier sent by the Roblox experience; lowercase letters, numbers, hyphens and underscores
-- type: wallpaper, image, video, text, audio, or installer
-- fileName: a simple file name matching its type (.png, .jpg, .mp4, .txt, .mp3, .exe, or .msi)
+- type: wallpaper, image, video, text, audio, installer, or file
+- fileName: a simple file name; file entries may use any extension (downloads are saved but never opened or executed)
 - url: a direct HTTPS URL to the file (redirects are not followed)
 - sha256: optional 64-character SHA-256 checksum; when provided, it is verified after download
 - enabled: set to true to allow the ID to be requested
 
 Asset types and limits:
-- wallpaper: PNG, up to 25 MB; applies it as the Windows wallpaper
+- wallpaper: PNG (static) or GIF (animated), up to 25 MB; applies it as the Windows wallpaper
 - image: PNG, JPG, JPEG, GIF, or BMP, up to 25 MB; opens it with the default image viewer
 - video: MP4, up to 95 MiB; opens it with the default video player
 - text: UTF-8 TXT, up to 1 MiB; opens it with the default text editor
 - audio: MP3, WAV, OGG, or FLAC, up to 30 MB; opens it with the default audio player
 - installer: EXE or MSI, up to 100 MiB; requires confirmation to download and a separate confirmation to launch
+- file: any file extension, up to 100 MiB; saved in Files and never opened or executed by Corestrap
 
-Files are saved under separate Wallpapers, Images, Videos, Text, Audio, and Installers folders.
+Files are saved under separate Wallpapers, Images, Videos, Text, Audio, Installers, and Files folders.
 Existing files are never overwritten. Downloads are validated before they are opened or saved.
 Media confirmation prompts can be disabled in Corestrap Integrations settings. Installer
 confirmation is always required. Any experience in the current session can request an
@@ -141,6 +151,7 @@ send(""DownloadAndOpenVideo"", { asset = ""intro-video"" })
 send(""DownloadAndOpenText"", { asset = ""readme"" })
 send(""DownloadAndOpenAudio"", { asset = ""soundtrack"" })
 send(""DownloadInstaller"", { asset = ""setup-exe"" })
+send(""DownloadAsset"", { asset = ""custom-data-file"" })
 ";
 
         public static void EnsureCatalogExists()
@@ -188,6 +199,7 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                     "DownloadAndOpenText" => "text",
                     "DownloadAndOpenAudio" => "audio",
                     "DownloadInstaller" => "installer",
+                    "DownloadAsset" => "file",
                     _ => String.Empty
                 };
 
@@ -212,6 +224,7 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                     "text" => "Text",
                     "audio" => "Audio",
                     "installer" => "Installers",
+                    "file" => "Files",
                     _ => throw new InvalidOperationException("Unsupported asset type.")
                 };
 
@@ -226,6 +239,7 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                     "text" => MaxTextBytes,
                     "audio" => MaxAudioBytes,
                     "installer" => MaxInstallerBytes,
+                    "file" => MaxFileBytes,
                     _ => 0
                 };
 
@@ -237,15 +251,19 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                     "text" => "download this TXT file and open it with your default text editor",
                     "audio" => "download this audio file and open it with your default audio player",
                     "installer" => "download this installer file",
+                    "file" => "download this file and save it without opening or executing it",
                     _ => "download this approved asset"
                 };
 
+                bool isInstaller = expectedType == "installer";
                 string checksumNote = String.IsNullOrWhiteSpace(asset.Sha256)
-                    ? "\n\nNo SHA-256 checksum is configured. The installer file signature will still be checked."
+                    ? (isInstaller
+                        ? "\n\nNo SHA-256 checksum is configured. The installer file signature will still be checked."
+                        : "\n\nNo SHA-256 checksum is configured.")
                     : "\n\nA SHA-256 checksum will be verified after download.";
 
-                bool isInstaller = expectedType == "installer";
-                if (isInstaller || !App.Settings.Prop.SkipDesktopAssetConfirmation)
+                // Generic files always require a prompt and are never opened or executed.
+                if (isInstaller || expectedType == "file" || !App.Settings.Prop.SkipDesktopAssetConfirmation)
                 {
                     if (Frontend.ShowMessageBox(
                         $"A Roblox experience requested asset '{asset.Id}'.\n\nFile: {asset.FileName}\nSource: {uri!.Host}\nMaximum size: {maxBytes / (1024 * 1024)} MB\n\nCorestrap will {actionText}.{checksumNote}\n\nContinue?",
@@ -265,10 +283,23 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
 
                 if (expectedType == "wallpaper")
                 {
-                    if (SystemParametersInfo(20, 0, downloadedPath, 0x01 | 0x02))
-                        App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and applied wallpaper '{asset.FileName}'.");
+                    if (String.Equals(extension, ".gif", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AnimatedWallpaperManager.SetAnimatedWallpaper(downloadedPath);
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and applied animated wallpaper '{asset.FileName}'.");
+                    }
                     else
-                        App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded '{asset.FileName}', but Windows could not apply it. Win32 error: {Marshal.GetLastWin32Error()}.");
+                    {
+                        AnimatedWallpaperManager.Stop();
+                        if (SystemParametersInfo(20, 0, downloadedPath, 0x01 | 0x02))
+                            App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and applied wallpaper '{asset.FileName}'.");
+                        else
+                            App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded '{asset.FileName}', but Windows could not apply it. Win32 error: {Marshal.GetLastWin32Error()}.");
+                    }
+                }
+                else if (expectedType == "file")
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded generic file '{asset.FileName}' to '{downloadedPath}'. It was not opened or executed.");
                 }
                 else if (isInstaller)
                 {
@@ -376,8 +407,9 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
             string requestedExtension = Path.GetExtension(asset.FileName ?? String.Empty).ToLowerInvariant();
             extension = type switch
             {
-                "wallpaper" => ".png",
+                "wallpaper" when new[] { ".png", ".gif" }.Contains(requestedExtension) => requestedExtension,
                 "image" when new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp" }.Contains(requestedExtension) => requestedExtension,
+                "file" when requestedExtension.Length == 0 || Regex.IsMatch(requestedExtension, @"\A\.[a-z0-9]{1,16}\z", RegexOptions.CultureInvariant) => requestedExtension,
                 "video" => ".mp4",
                 "text" => ".txt",
                 "audio" when new[] { ".mp3", ".wav", ".ogg", ".flac" }.Contains(requestedExtension) => requestedExtension,
@@ -387,7 +419,7 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
 
             if (String.IsNullOrEmpty(extension))
             {
-                error = "type must be wallpaper, image, video, text, audio, or installer (.exe/.msi)";
+                error = "type must be wallpaper, image, video, text, audio, installer (.exe/.msi), or file";
                 return false;
             }
 
@@ -546,16 +578,38 @@ send(""DownloadInstaller"", { asset = ""setup-exe"" })
                         return false;
                 }
 
+                if (type == "file")
+                    return fileInfo.Length > 0 && fileInfo.Length <= MaxFileBytes;
+
                 if (type == "wallpaper" || type == "image")
                 {
                     using var stream = File.OpenRead(path);
 
                     if (type == "wallpaper")
                     {
-                        byte[] signature = new byte[8];
-                        if (stream.Read(signature, 0, signature.Length) != signature.Length ||
-                            !signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+                        string extension = Path.GetExtension(path).ToLowerInvariant();
+
+                        if (extension == ".png")
+                        {
+                            byte[] signature = new byte[8];
+                            if (stream.Read(signature, 0, signature.Length) != signature.Length ||
+                                !signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+                                return false;
+                        }
+                        else if (extension == ".gif")
+                        {
+                            byte[] signature = new byte[6];
+                            if (stream.Read(signature, 0, signature.Length) != signature.Length)
+                                return false;
+
+                            string gifSignature = Encoding.ASCII.GetString(signature);
+                            if (gifSignature != "GIF87a" && gifSignature != "GIF89a")
+                                return false;
+                        }
+                        else
+                        {
                             return false;
+                        }
 
                         stream.Position = 0;
                     }
