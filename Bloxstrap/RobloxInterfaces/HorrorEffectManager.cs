@@ -451,6 +451,22 @@ namespace Bloxstrap.RobloxInterfaces
                 };
         }
 
+        public static void PauseVideo()
+        {
+            _videoPlayer?.Pause();
+        }
+
+        public static void ResumeVideo()
+        {
+            _videoPlayer?.Play();
+        }
+
+        public static void SetVideoVolume(JsonElement data)
+        {
+            if (_videoPlayer is not null)
+                _videoPlayer.Volume = GetDouble(data, "volume", _videoPlayer.Volume, 0d, 1d);
+        }
+
         public static void StopVideo()
         {
             if (_videoWindow is null)
