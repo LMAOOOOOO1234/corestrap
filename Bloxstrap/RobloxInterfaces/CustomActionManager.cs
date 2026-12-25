@@ -60,6 +60,7 @@ Each action has:
 Supported commands:
 - OpenApp
 - SetWallpaper
+- StopAnimatedWallpaper
 - DownloadWallpaper
 - DownloadAndOpenImage
 - DownloadAndOpenVideo
