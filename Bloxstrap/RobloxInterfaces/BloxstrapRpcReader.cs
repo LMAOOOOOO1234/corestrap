@@ -423,6 +423,9 @@ namespace Bloxstrap.RobloxInterfaces
                 or "TypeText"
                 or "ShowImage"
                 or "PlayVideo"
+                or "PauseVideo"
+                or "ResumeVideo"
+                or "SetVideoVolume"
                 or "StopVideo"
                 or "GenerateDeadImage"
                 or "CancelActionSequence"
@@ -543,6 +546,18 @@ namespace Bloxstrap.RobloxInterfaces
 
                     case "PlayVideo":
                         HorrorEffectManager.PlayVideo(data);
+                        break;
+
+                    case "PauseVideo":
+                        HorrorEffectManager.PauseVideo();
+                        break;
+
+                    case "ResumeVideo":
+                        HorrorEffectManager.ResumeVideo();
+                        break;
+
+                    case "SetVideoVolume":
+                        HorrorEffectManager.SetVideoVolume(data);
                         break;
 
                     case "StopVideo":
