@@ -61,7 +61,7 @@ namespace Bloxstrap.RobloxInterfaces
             {
                 Text = title.ToUpperInvariant(),
                 Foreground = Brushes.White,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 FontSize = 42,
                 FontWeight = FontWeights.Bold,
                 TextAlignment = TextAlignment.Center,
@@ -73,7 +73,7 @@ namespace Bloxstrap.RobloxInterfaces
             {
                 Text = message,
                 Foreground = Brushes.Gainsboro,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 FontSize = 20,
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
@@ -165,7 +165,7 @@ namespace Bloxstrap.RobloxInterfaces
                 Text = ":(",
                 Foreground = Brushes.White,
                 FontSize = 112,
-                FontFamily = new FontFamily("Segoe UI Light"),
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Light"),
                 Margin = new Thickness(0, 0, 0, 20)
             });
 
@@ -183,7 +183,7 @@ namespace Bloxstrap.RobloxInterfaces
                 Text = "SIMULATED SCREEN  |  PRESS ESC TO CLOSE",
                 Foreground = Brushes.LightGray,
                 FontSize = 15,
-                FontFamily = new FontFamily("Consolas")
+                FontFamily = new System.Windows.Media.FontFamily("Consolas")
             });
 
             root.Children.Add(stack);
@@ -314,7 +314,7 @@ namespace Bloxstrap.RobloxInterfaces
             {
                 Text = String.Empty,
                 Foreground = Brushes.White,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 FontSize = 20,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(24)
@@ -416,7 +416,7 @@ namespace Bloxstrap.RobloxInterfaces
                 Text = "PRESS ESC TO CLOSE",
                 Foreground = Brushes.White,
                 Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 FontSize = 13,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
@@ -617,7 +617,7 @@ namespace Bloxstrap.RobloxInterfaces
                     "DEAD",
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
-                    new Typeface(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Black, FontStretches.Normal),
+                    new Typeface(new System.Windows.Media.FontFamily("Consolas"), FontStyles.Normal, FontWeights.Black, FontStretches.Normal),
                     76,
                     Brushes.White,
                     1d);
@@ -672,7 +672,7 @@ namespace Bloxstrap.RobloxInterfaces
                 Topmost = true,
                 ShowActivated = true,
                 Background = Brushes.Black,
-                WindowState = WindowState.Maximized,
+                WindowState = System.Windows.WindowState.Maximized,
                 Content = content
             };
 
@@ -766,7 +766,7 @@ namespace Bloxstrap.RobloxInterfaces
             {
                 Text = "PRESS ESC TO CLOSE",
                 Foreground = Brushes.Gray,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
                 FontSize = 13,
                 TextAlignment = TextAlignment.Center,
                 Margin = new Thickness(0, 40, 0, 0)
@@ -791,6 +791,16 @@ namespace Bloxstrap.RobloxInterfaces
                 (element.ValueKind == JsonValueKind.True || element.ValueKind == JsonValueKind.False)
                 ? element.GetBoolean()
                 : fallback;
+        }
+
+        private static bool TryGetInt(JsonElement data, string name, out int value)
+        {
+            value = 0;
+
+            return data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty(name, out JsonElement element) &&
+                element.ValueKind == JsonValueKind.Number &&
+                element.TryGetInt32(out value);
         }
 
         private static int GetInt(JsonElement data, string name, int fallback, int min, int max)
