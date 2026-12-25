@@ -387,7 +387,10 @@ namespace Bloxstrap.RobloxInterfaces
                 return;
 
             App.Logger.WriteLine("BloxstrapRpcReader", $"Running custom action '{actionId}' using '{actionCommand}'.");
-            ExecuteCommand(actionCommand, actionData);
+            if (String.Equals(actionCommand, "RunActionSequence", StringComparison.Ordinal))
+                ExecuteDesktopAction(actionCommand, actionData);
+            else
+                ExecuteCommand(actionCommand, actionData);
         }
 
         private static bool IsDesktopActionCommand(string command)
@@ -422,7 +425,6 @@ namespace Bloxstrap.RobloxInterfaces
                 or "PlayVideo"
                 or "StopVideo"
                 or "GenerateDeadImage"
-                or "RunActionSequence"
                 or "CancelActionSequence"
                 or "RestoreEffects";
         }
