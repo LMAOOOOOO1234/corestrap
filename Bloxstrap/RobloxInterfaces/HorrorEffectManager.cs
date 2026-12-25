@@ -1,0 +1,773 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Bloxstrap.RobloxInterfaces
+{
+    /// <summary>
+    /// Reversible horror presentation effects rendered in Corestrap-owned windows.
+    /// These effects do not change Windows security UI, lock the desktop, or block input.
+    /// </summary>
+    public static class HorrorEffectManager
+    {
+        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+        private static readonly Dictionary<Window, DispatcherTimer> CloseTimers = new();
+        private static readonly List<DispatcherTimer> ActiveTimers = new();
+        private static Window? _videoWindow;
+        private static MediaElement? _videoPlayer;
+
+        private static string RootDirectory => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Corestrap",
+            "DesktopActions");
+
+        private static string ImagesDirectory => Path.Combine(RootDirectory, "Images");
+        private static string VideosDirectory => Path.Combine(RootDirectory, "Videos");
+
+        public static void ShowOverlay(JsonElement data)
+        {
+            string title = GetString(data, "title", "SIGNAL LOST", 100);
+            string message = GetString(data, "message", "The connection has been interrupted.", 1500);
+            int duration = GetInt(data, "durationMs", 5000, 500, 15000);
+            bool flicker = GetBool(data, "flicker", false);
+            bool scanlines = GetBool(data, "scanlines", true);
+            string style = GetString(data, "style", "dark", 24);
+
+            Color background = String.Equals(style, "blue", StringComparison.OrdinalIgnoreCase)
+                ? Color.FromRgb(0, 28, 62)
+                : Color.FromRgb(3, 3, 3);
+
+            var root = new Grid { Background = new SolidColorBrush(background) };
+            var stack = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(32)
+            };
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = title.ToUpperInvariant(),
+                Foreground = Brushes.White,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 42,
+                FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 18)
+            });
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = message,
+                Foreground = Brushes.Gainsboro,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 20,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 1000
+            });
+
+            stack.Children.Add(CreateEscapeHint());
+            root.Children.Add(stack);
+
+            if (scanlines)
+                AddScanlines(root);
+
+            Window window = CreateFullscreenWindow(root, "Corestrap horror overlay");
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                    CloseWindow(window);
+            };
+
+            if (flicker)
+            {
+                var random = new Random();
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(85) };
+                DateTime end = DateTime.UtcNow.AddMilliseconds(duration);
+                timer.Tick += (_, _) =>
+                {
+                    if (!window.IsVisible || DateTime.UtcNow >= end)
+                    {
+                        timer.Stop();
+                        ActiveTimers.Remove(timer);
+                        CloseWindow(window);
+                        return;
+                    }
+
+                    window.Opacity = random.Next(0, 5) == 0 ? 0.68d : 1d;
+                };
+                ActiveTimers.Add(timer);
+                timer.Start();
+            }
+            else
+            {
+                CloseAfter(window, duration);
+            }
+        }
+
+        public static void ShowFakeCrashScreen(JsonElement data)
+        {
+            string message = GetString(data, "message", "Your device ran into a problem and needs to restart.", 1200);
+            int duration = GetInt(data, "durationMs", 7000, 1000, 15000);
+
+            var root = new Grid { Background = new SolidColorBrush(Color.FromRgb(0, 54, 100)) };
+            var stack = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxWidth = 1050,
+                Margin = new Thickness(54)
+            };
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = ":(",
+                Foreground = Brushes.White,
+                FontSize = 112,
+                FontFamily = new FontFamily("Segoe UI Light"),
+                Margin = new Thickness(0, 0, 0, 20)
+            });
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = message,
+                Foreground = Brushes.White,
+                FontSize = 29,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 22)
+            });
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = "SIMULATED SCREEN  |  PRESS ESC TO CLOSE",
+                Foreground = Brushes.LightGray,
+                FontSize = 15,
+                FontFamily = new FontFamily("Consolas")
+            });
+
+            root.Children.Add(stack);
+            Window window = CreateFullscreenWindow(root, "Simulated crash screen");
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                    CloseWindow(window);
+            };
+            CloseAfter(window, duration);
+        }
+
+        public static void ShowErrorDialog(JsonElement data)
+        {
+            string title = GetString(data, "title", "SYSTEM ERROR", 100);
+            string message = GetString(data, "message", "An unexpected error occurred.", 1500);
+
+            var root = new Grid { Margin = new Thickness(20) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var heading = new TextBlock
+            {
+                Text = title,
+                FontSize = 21,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.White,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            Grid.SetRow(heading, 0);
+            root.Children.Add(heading);
+
+            var body = new TextBlock
+            {
+                Text = message,
+                FontSize = 15,
+                Foreground = Brushes.Gainsboro,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetRow(body, 1);
+            root.Children.Add(body);
+
+            var close = new Button
+            {
+                Content = "Close",
+                Width = 90,
+                Height = 32,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 18, 0, 0)
+            };
+            Grid.SetRow(close, 2);
+            root.Children.Add(close);
+
+            Window window = CreateEffectWindow(root, 500, 260, title);
+            close.Click += (_, _) => CloseWindow(window);
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                    CloseWindow(window);
+            };
+            CloseAfter(window, GetInt(data, "durationMs", 12000, 1000, 20000));
+        }
+
+        public static void ShowNotification(JsonElement data)
+        {
+            string title = GetString(data, "title", "CORESTRAP", 100);
+            string message = GetString(data, "message", " ", 500);
+            int duration = GetInt(data, "durationMs", 3500, 1000, 10000);
+
+            var root = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(18, 18, 18)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(100, 100, 100)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(18)
+            };
+
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = title,
+                Foreground = Brushes.White,
+                FontSize = 17,
+                FontWeight = FontWeights.SemiBold
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = message,
+                Foreground = Brushes.Gainsboro,
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0)
+            });
+            root.Child = stack;
+
+            var window = new Window
+            {
+                Width = 360,
+                Height = 135,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                Topmost = true,
+                ShowActivated = false,
+                Background = Brushes.Transparent,
+                AllowsTransparency = true,
+                Content = root,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = Math.Max(0, SystemParameters.WorkArea.Right - 380),
+                Top = Math.Max(0, SystemParameters.WorkArea.Bottom - 155)
+            };
+
+            RegisterWindow(window);
+            window.Show();
+            CloseAfter(window, duration);
+        }
+
+        public static void TypeText(JsonElement data)
+        {
+            string content = GetString(data, "text", "...", 2500);
+            int speed = GetInt(data, "charactersPerSecond", 35, 1, 120);
+            int duration = GetInt(data, "durationMs", 15000, 1000, 30000);
+
+            var display = new TextBlock
+            {
+                Text = String.Empty,
+                Foreground = Brushes.White,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 20,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(24)
+            };
+
+            var root = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(3, 3, 3)),
+                BorderBrush = Brushes.DimGray,
+                BorderThickness = new Thickness(1),
+                Child = display
+            };
+
+            Window window = CreateEffectWindow(root, 760, 320, "Corestrap terminal");
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                    CloseWindow(window);
+            };
+
+            int index = 0;
+            var timer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(Math.Max(8, 1000 / speed))
+            };
+
+            timer.Tick += (_, _) =>
+            {
+                if (!window.IsVisible || index >= content.Length)
+                {
+                    timer.Stop();
+                    ActiveTimers.Remove(timer);
+                    return;
+                }
+
+                display.Text += content[index++];
+            };
+
+            ActiveTimers.Add(timer);
+            timer.Start();
+            CloseAfter(window, duration);
+        }
+
+        public static void ShowImage(JsonElement data)
+        {
+            if (!TryResolveMediaFile(data, ImagesDirectory, new[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif" }, out string path))
+                return;
+
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.UriSource = new Uri(path, UriKind.Absolute);
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.EndInit();
+                image.Freeze();
+
+                var root = new Border
+                {
+                    Background = Brushes.Black,
+                    Padding = new Thickness(12),
+                    Child = new Image { Source = image, Stretch = Stretch.Uniform }
+                };
+
+                Window window = CreateFullscreenWindow(root, "Corestrap image viewer");
+                window.KeyDown += (_, e) =>
+                {
+                    if (e.Key == Key.Escape)
+                        CloseWindow(window);
+                };
+                CloseAfter(window, GetInt(data, "durationMs", 10000, 1000, 30000));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is InvalidOperationException)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not show local image: {ex.Message}");
+            }
+        }
+
+        public static void PlayVideo(JsonElement data)
+        {
+            if (!TryResolveMediaFile(data, VideosDirectory, new[] { ".mp4" }, out string path))
+                return;
+
+            StopVideo();
+
+            var player = new MediaElement
+            {
+                LoadedBehavior = MediaState.Manual,
+                UnloadedBehavior = MediaState.Stop,
+                Stretch = Stretch.Uniform,
+                Volume = GetDouble(data, "volume", 0.8d, 0d, 1d)
+            };
+
+            var root = new Grid { Background = Brushes.Black };
+            root.Children.Add(player);
+
+            var hint = new TextBlock
+            {
+                Text = "PRESS ESC TO CLOSE",
+                Foreground = Brushes.White,
+                Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 13,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(16),
+                Padding = new Thickness(8)
+            };
+            root.Children.Add(hint);
+
+            Window window = CreateFullscreenWindow(root, "Corestrap video");
+            _videoWindow = window;
+            _videoPlayer = player;
+
+            player.MediaOpened += (_, _) => player.Play();
+            player.MediaFailed += (_, args) =>
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not play video: {args.ErrorException?.Message}");
+                StopVideo();
+            };
+
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                    StopVideo();
+            };
+
+            player.Source = new Uri(path, UriKind.Absolute);
+            if (GetBool(data, "loop", false))
+                player.MediaEnded += (_, _) =>
+                {
+                    player.Position = TimeSpan.Zero;
+                    player.Play();
+                };
+        }
+
+        public static void StopVideo()
+        {
+            if (_videoWindow is null)
+                return;
+
+            Window window = _videoWindow;
+            MediaElement? player = _videoPlayer;
+            _videoWindow = null;
+            _videoPlayer = null;
+
+            try
+            {
+                player?.Stop();
+                player?.Close();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            CloseWindow(window);
+        }
+
+        public static async Task GenerateDeadAvatarImageAsync(JsonElement data)
+        {
+            if (!TryGetInt(data, "userId", out int userId) || userId <= 0)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "GenerateDeadImage requires a positive integer userId.");
+                return;
+            }
+
+            try
+            {
+                string thumbnailEndpoint = "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" +
+                    userId.ToString(CultureInfo.InvariantCulture) + "&size=420x420&format=Png&isCircular=false";
+
+                using HttpResponseMessage response = await Http.GetAsync(thumbnailEndpoint).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+
+                if (!document.RootElement.TryGetProperty("data", out JsonElement rows) ||
+                    rows.ValueKind != JsonValueKind.Array ||
+                    rows.GetArrayLength() == 0 ||
+                    !rows[0].TryGetProperty("imageUrl", out JsonElement imageUrlElement) ||
+                    imageUrlElement.ValueKind != JsonValueKind.String)
+                    throw new InvalidDataException("Roblox did not return an avatar thumbnail.");
+
+                string imageUrl = imageUrlElement.GetString() ?? String.Empty;
+                if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out Uri? uri) ||
+                    uri.Scheme != Uri.UriSchemeHttps ||
+                    !uri.Host.EndsWith("rbxcdn.com", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Roblox returned an unexpected thumbnail URL.");
+
+                byte[] sourceBytes = await Http.GetByteArrayAsync(uri).ConfigureAwait(false);
+                BitmapSource avatar;
+
+                using (var stream = new MemoryStream(sourceBytes))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.StreamSource = stream;
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.DecodePixelWidth = 512;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    avatar = bitmap;
+                }
+
+                BitmapSource grayscale = MakeGrayscale(avatar);
+                string outputDirectory = ImagesDirectory;
+                Directory.CreateDirectory(outputDirectory);
+                string destination = Path.Combine(outputDirectory,
+                    "dead-avatar-" + userId.ToString(CultureInfo.InvariantCulture) + "-" +
+                    DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".png");
+
+                SaveDeadPoster(grayscale, destination);
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Generated monochrome DEAD avatar poster for Roblox user {userId}.");
+
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    using JsonDocument showRequest = JsonDocument.Parse(JsonSerializer.Serialize(new
+                    {
+                        fileName = Path.GetFileName(destination),
+                        durationMs = 15000
+                    }));
+                    ShowImage(showRequest.RootElement);
+                });
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is JsonException ||
+                ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not generate DEAD avatar image: {ex.Message}");
+            }
+        }
+
+        public static void CloseAll()
+        {
+            StopVideo();
+
+            foreach (DispatcherTimer timer in ActiveTimers.ToArray())
+                timer.Stop();
+            ActiveTimers.Clear();
+
+            foreach (Window window in CloseTimers.Keys.ToArray())
+                CloseWindow(window);
+        }
+
+        private static BitmapSource MakeGrayscale(BitmapSource source)
+        {
+            var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            int stride = converted.PixelWidth * 4;
+            byte[] pixels = new byte[stride * converted.PixelHeight];
+            converted.CopyPixels(pixels, stride, 0);
+
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                byte blue = pixels[i];
+                byte green = pixels[i + 1];
+                byte red = pixels[i + 2];
+                byte gray = (byte)Math.Clamp((int)(0.2126d * red + 0.7152d * green + 0.0722d * blue), 0, 255);
+                pixels[i] = gray;
+                pixels[i + 1] = gray;
+                pixels[i + 2] = gray;
+            }
+
+            var bitmap = new WriteableBitmap(converted.PixelWidth, converted.PixelHeight, 96, 96, PixelFormats.Bgra32, null);
+            bitmap.WritePixels(new Int32Rect(0, 0, converted.PixelWidth, converted.PixelHeight), pixels, stride, 0);
+            bitmap.Freeze();
+            return bitmap;
+        }
+
+        private static void SaveDeadPoster(BitmapSource avatar, string destination)
+        {
+            const int width = 512;
+            const int height = 640;
+
+            var visual = new DrawingVisual();
+            using (DrawingContext drawing = visual.RenderOpen())
+            {
+                drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, width, height));
+                drawing.DrawImage(avatar, new Rect(0, 0, width, 512));
+
+                var shadowPen = new Pen(Brushes.Black, 34);
+                var xPen = new Pen(Brushes.White, 22);
+                drawing.DrawLine(shadowPen, new Point(36, 36), new Point(476, 476));
+                drawing.DrawLine(shadowPen, new Point(476, 36), new Point(36, 476));
+                drawing.DrawLine(xPen, new Point(36, 36), new Point(476, 476));
+                drawing.DrawLine(xPen, new Point(476, 36), new Point(36, 476));
+
+                var text = new FormattedText(
+                    "DEAD",
+                    CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Black, FontStretches.Normal),
+                    76,
+                    Brushes.White,
+                    1d);
+
+                drawing.DrawText(text, new Point((width - text.Width) / 2, 532));
+            }
+
+            var render = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            render.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(render));
+
+            using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            encoder.Save(output);
+        }
+
+        private static bool TryResolveMediaFile(JsonElement data, string directory, string[] allowedExtensions, out string path)
+        {
+            path = String.Empty;
+            string fileName = GetString(data, "fileName", String.Empty, 128);
+            if (String.IsNullOrWhiteSpace(fileName) ||
+                !String.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+                fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !allowedExtensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "Media request rejected an invalid local file name or extension.");
+                return false;
+            }
+
+            string root = Path.GetFullPath(directory);
+            string candidate = Path.GetFullPath(Path.Combine(root, fileName));
+            string prefix = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+
+            if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(candidate))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Media file '{fileName}' was not found in the approved Corestrap folder.");
+                return false;
+            }
+
+            path = candidate;
+            return true;
+        }
+
+        private static Window CreateFullscreenWindow(UIElement content, string title)
+        {
+            var window = new Window
+            {
+                Title = title,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                Topmost = true,
+                ShowActivated = true,
+                Background = Brushes.Black,
+                WindowState = WindowState.Maximized,
+                Content = content
+            };
+
+            RegisterWindow(window);
+            window.Show();
+            return window;
+        }
+
+        private static Window CreateEffectWindow(UIElement content, double width, double height, string title)
+        {
+            var window = new Window
+            {
+                Title = title,
+                Width = width,
+                Height = height,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                WindowStyle = WindowStyle.SingleBorderWindow,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                Topmost = true,
+                Background = new SolidColorBrush(Color.FromRgb(12, 12, 12)),
+                Foreground = Brushes.White,
+                Content = content
+            };
+
+            RegisterWindow(window);
+            window.Show();
+            return window;
+        }
+
+        private static void RegisterWindow(Window window)
+        {
+            window.Closed += (_, _) =>
+            {
+                if (CloseTimers.TryGetValue(window, out DispatcherTimer? timer))
+                {
+                    timer.Stop();
+                    CloseTimers.Remove(window);
+                }
+            };
+        }
+
+        private static void CloseAfter(Window window, int durationMs)
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(durationMs) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                CloseTimers.Remove(window);
+                if (window.IsVisible)
+                    window.Close();
+            };
+            CloseTimers[window] = timer;
+            timer.Start();
+        }
+
+        private static void CloseWindow(Window window)
+        {
+            if (CloseTimers.TryGetValue(window, out DispatcherTimer? timer))
+            {
+                timer.Stop();
+                CloseTimers.Remove(window);
+            }
+
+            if (window.IsVisible)
+                window.Close();
+        }
+
+        private static void AddScanlines(Grid root)
+        {
+            var lines = new Canvas { IsHitTestVisible = false };
+            for (int i = 0; i < 180; i++)
+            {
+                lines.Children.Add(new System.Windows.Shapes.Rectangle
+                {
+                    Width = 4000,
+                    Height = 1,
+                    Fill = new SolidColorBrush(Color.FromArgb(38, 0, 0, 0)),
+                    Margin = new Thickness(0, i * 6, 0, 0)
+                });
+            }
+
+            root.Children.Add(lines);
+        }
+
+        private static TextBlock CreateEscapeHint()
+        {
+            return new TextBlock
+            {
+                Text = "PRESS ESC TO CLOSE",
+                Foreground = Brushes.Gray,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 13,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 40, 0, 0)
+            };
+        }
+
+        private static string GetString(JsonElement data, string name, string fallback, int maxLength)
+        {
+            if (data.ValueKind != JsonValueKind.Object ||
+                !data.TryGetProperty(name, out JsonElement element) ||
+                element.ValueKind != JsonValueKind.String)
+                return fallback;
+
+            string value = element.GetString() ?? fallback;
+            return value.Length > maxLength ? value.Substring(0, maxLength) : value;
+        }
+
+        private static bool GetBool(JsonElement data, string name, bool fallback)
+        {
+            return data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty(name, out JsonElement element) &&
+                (element.ValueKind == JsonValueKind.True || element.ValueKind == JsonValueKind.False)
+                ? element.GetBoolean()
+                : fallback;
+        }
+
+        private static int GetInt(JsonElement data, string name, int fallback, int min, int max)
+        {
+            return data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty(name, out JsonElement element) &&
+                element.ValueKind == JsonValueKind.Number &&
+                element.TryGetInt32(out int value)
+                ? Math.Clamp(value, min, max)
+                : fallback;
+        }
+
+        private static double GetDouble(JsonElement data, string name, double fallback, double min, double max)
+        {
+            return data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty(name, out JsonElement element) &&
+                element.ValueKind == JsonValueKind.Number &&
+                element.TryGetDouble(out double value) &&
+                !Double.IsNaN(value) &&
+                !Double.IsInfinity(value)
+                ? Math.Clamp(value, min, max)
+                : fallback;
+        }
+    }
+}
