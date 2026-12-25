@@ -41,6 +41,7 @@ namespace Bloxstrap.RobloxInterfaces
             string message = GetString(data, "message", "The connection has been interrupted.", 1500);
             int duration = GetInt(data, "durationMs", 5000, 500, 15000);
             bool flicker = GetBool(data, "flicker", false);
+            bool glitch = GetBool(data, "glitch", false);
             bool scanlines = GetBool(data, "scanlines", true);
             string style = GetString(data, "style", "dark", 24);
 
@@ -82,6 +83,10 @@ namespace Bloxstrap.RobloxInterfaces
             stack.Children.Add(CreateEscapeHint());
             root.Children.Add(stack);
 
+            var glitchLayer = new Canvas { IsHitTestVisible = false };
+            if (glitch)
+                root.Children.Add(glitchLayer);
+
             if (scanlines)
                 AddScanlines(root);
 
@@ -92,7 +97,7 @@ namespace Bloxstrap.RobloxInterfaces
                     CloseWindow(window);
             };
 
-            if (flicker)
+            if (flicker || glitch)
             {
                 var random = new Random();
                 var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(85) };
@@ -107,7 +112,30 @@ namespace Bloxstrap.RobloxInterfaces
                         return;
                     }
 
-                    window.Opacity = random.Next(0, 5) == 0 ? 0.68d : 1d;
+                    if (flicker)
+                        window.Opacity = random.Next(0, 5) == 0 ? 0.68d : 1d;
+
+                    if (glitch)
+                    {
+                        glitchLayer.Children.Clear();
+                        int screenWidth = Math.Max(1, (int)SystemParameters.PrimaryScreenWidth);
+                        int screenHeight = Math.Max(1, (int)SystemParameters.PrimaryScreenHeight);
+                        int bars = random.Next(1, 4);
+
+                        for (int i = 0; i < bars; i++)
+                        {
+                            var bar = new System.Windows.Shapes.Rectangle
+                            {
+                                Width = random.Next(Math.Max(1, screenWidth / 5), screenWidth + 1),
+                                Height = random.Next(2, 10),
+                                Fill = Brushes.White,
+                                Opacity = random.Next(8, 36) / 100d
+                            };
+                            Canvas.SetLeft(bar, random.Next(0, screenWidth));
+                            Canvas.SetTop(bar, random.Next(0, screenHeight));
+                            glitchLayer.Children.Add(bar);
+                        }
+                    }
                 };
                 ActiveTimers.Add(timer);
                 timer.Start();
