@@ -188,7 +188,7 @@
                 <TextBlock Text="Horror presentation effects" FontSize="17" FontWeight="Medium" Margin="0,0,0,4" />
                 <TextBlock Text="Use Corestrap-owned, temporary windows for overlays, scanlines, flicker and glitch bars, simulated crash screens, error dialogs, popup notifications, typewriter text, local image viewing, local MP4 playback and monochrome DEAD avatar posters. Fullscreen effects can be closed with Escape and RestoreEffects closes all effects."
                            TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8" />
-                <TextBlock Text="Commands: ShowOverlay, ShowFakeCrashScreen, ShowErrorDialog, ShowNotification, TypeText, ShowImage, PlayVideo, StopVideo, GenerateDeadImage, RunActionSequence, CancelActionSequence, RestoreEffects."
+                <TextBlock Text="Commands: ShowOverlay, ShowFakeCrashScreen, ShowErrorDialog, ShowNotification, TypeText, ShowImage, PlayVideo, StopVideo, GenerateDeadImage, RunCustomAction, CancelActionSequence, RestoreEffects."
                            TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </Border>
