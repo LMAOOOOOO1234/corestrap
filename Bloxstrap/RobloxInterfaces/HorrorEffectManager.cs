@@ -26,6 +26,8 @@ namespace Bloxstrap.RobloxInterfaces
         private static readonly List<DispatcherTimer> ActiveTimers = new();
         private static Window? _videoWindow;
         private static MediaElement? _videoPlayer;
+        private static string? _videoPath;
+        private static bool _videoPlaybackEnded;
 
         private static string RootDirectory => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -398,6 +400,17 @@ namespace Bloxstrap.RobloxInterfaces
             if (!TryResolveMediaFile(data, VideosDirectory, new[] { ".mp4" }, out string path))
                 return;
 
+            // Multiple log lines or repeated key events must not keep restarting the same video.
+            if (_videoPlayer is not null &&
+                _videoWindow is { IsVisible: true } &&
+                String.Equals(_videoPath, path, StringComparison.OrdinalIgnoreCase) &&
+                !_videoPlaybackEnded)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader",
+                    $"Ignored duplicate PlayVideo request for '{Path.GetFileName(path)}'; it is already playing or loading.");
+                return;
+            }
+
             StopVideo();
 
             double volume = GetDouble(data, "volume", 0.8d, 0d, 1d);
@@ -431,20 +444,35 @@ namespace Bloxstrap.RobloxInterfaces
             };
             root.Children.Add(hint);
 
-            // Delay showing/starting the media until the MediaElement is in a loaded window.
             Window window = CreateFullscreenWindow(root, "Corestrap video", false);
             _videoWindow = window;
             _videoPlayer = player;
+            _videoPath = path;
+            _videoPlaybackEnded = false;
 
             player.MediaOpened += (_, _) =>
             {
                 player.IsMuted = false;
                 player.Volume = volume;
-                player.Play();
 
-                string audioState = player.HasAudio ? "audio track detected" : "no audio track detected";
-                App.Logger.WriteLine("BloxstrapRpcReader",
-                    $"Opened video '{Path.GetFileName(path)}' ({audioState}, video={player.HasVideo}, volume={player.Volume:0.00}).");
+                // Run Play after WPF has completed the MediaOpened event and laid out the
+                // video surface. This avoids starting against a not-yet-presented window.
+                player.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!ReferenceEquals(_videoPlayer, player) || !window.IsVisible)
+                        return;
+
+                    player.Position = TimeSpan.Zero;
+                    player.Play();
+
+                    string audioState = player.HasAudio ? "audio track detected" : "no audio track detected";
+                    string duration = player.NaturalDuration.HasTimeSpan
+                        ? player.NaturalDuration.TimeSpan.ToString()
+                        : "unknown";
+
+                    App.Logger.WriteLine("BloxstrapRpcReader",
+                        $"Started video '{Path.GetFileName(path)}' (duration={duration}, {audioState}, video={player.HasVideo}, volume={player.Volume:0.00}).");
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
             };
 
             player.MediaFailed += (_, args) =>
@@ -455,19 +483,20 @@ namespace Bloxstrap.RobloxInterfaces
                 StopVideo();
             };
 
-            if (loop)
+            player.MediaEnded += (_, _) =>
             {
-                player.MediaEnded += (_, _) =>
+                if (loop)
                 {
                     player.Position = TimeSpan.Zero;
                     player.Play();
-                };
-            }
-            else
-            {
-                player.MediaEnded += (_, _) =>
-                    App.Logger.WriteLine("BloxstrapRpcReader", $"Finished playing video '{Path.GetFileName(path)}'.");
-            }
+                }
+                else
+                {
+                    _videoPlaybackEnded = true;
+                    App.Logger.WriteLine("BloxstrapRpcReader",
+                        $"Finished playing video '{Path.GetFileName(path)}'.");
+                }
+            };
 
             window.KeyDown += (_, e) =>
             {
@@ -512,13 +541,16 @@ namespace Bloxstrap.RobloxInterfaces
 
         public static void StopVideo()
         {
-            if (_videoWindow is null)
-                return;
-
-            Window window = _videoWindow;
+            Window? window = _videoWindow;
             MediaElement? player = _videoPlayer;
+
             _videoWindow = null;
             _videoPlayer = null;
+            _videoPath = null;
+            _videoPlaybackEnded = false;
+
+            if (window is null)
+                return;
 
             try
             {
