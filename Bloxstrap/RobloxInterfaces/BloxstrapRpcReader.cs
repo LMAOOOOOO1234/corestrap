@@ -60,6 +60,7 @@ namespace Bloxstrap.RobloxInterfaces
         private static uint _colorKey;
         private static DispatcherTimer? _shakeTimer;
         private static IntPtr _customWindowIcon = IntPtr.Zero;
+        private static CancellationTokenSource? _actionSequenceCancellation;
 
         public static bool IsEnabled
         {
@@ -411,20 +412,34 @@ namespace Bloxstrap.RobloxInterfaces
                 or "StopAudio"
                 or "SetVolume"
                 or "AudioFade"
+                or "ShowOverlay"
+                or "ShowFakeCrashScreen"
+                or "ShowErrorDialog"
+                or "ShowNotification"
+                or "TypeText"
+                or "ShowImage"
+                or "PlayVideo"
+                or "StopVideo"
+                or "GenerateDeadImage"
+                or "RunActionSequence"
+                or "CancelActionSequence"
                 or "RestoreEffects";
         }
 
-        private static void ExecuteDesktopAction(string command, JsonElement data)
+        private static void ExecuteDesktopAction(string command, JsonElement data, bool bypassRateLimit = false)
         {
-            lock (SyncRoot)
+            if (!bypassRateLimit)
             {
-                if (DateTime.UtcNow - _lastDesktopActionUtc < TimeSpan.FromMilliseconds(750))
+                lock (SyncRoot)
                 {
-                    App.Logger.WriteLine("BloxstrapRpcReader", $"Rate-limited desktop action '{command}'.");
-                    return;
-                }
+                    if (DateTime.UtcNow - _lastDesktopActionUtc < TimeSpan.FromMilliseconds(750))
+                    {
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"Rate-limited desktop action '{command}'.");
+                        return;
+                    }
 
-                _lastDesktopActionUtc = DateTime.UtcNow;
+                    _lastDesktopActionUtc = DateTime.UtcNow;
+                }
             }
 
             try
@@ -499,13 +514,59 @@ namespace Bloxstrap.RobloxInterfaces
                         DesktopAudioManager.Fade(data);
                         break;
 
+                    case "ShowOverlay":
+                        HorrorEffectManager.ShowOverlay(data);
+                        break;
+
+                    case "ShowFakeCrashScreen":
+                        HorrorEffectManager.ShowFakeCrashScreen(data);
+                        break;
+
+                    case "ShowErrorDialog":
+                        HorrorEffectManager.ShowErrorDialog(data);
+                        break;
+
+                    case "ShowNotification":
+                        HorrorEffectManager.ShowNotification(data);
+                        break;
+
+                    case "TypeText":
+                        HorrorEffectManager.TypeText(data);
+                        break;
+
+                    case "ShowImage":
+                        HorrorEffectManager.ShowImage(data);
+                        break;
+
+                    case "PlayVideo":
+                        HorrorEffectManager.PlayVideo(data);
+                        break;
+
+                    case "StopVideo":
+                        HorrorEffectManager.StopVideo();
+                        break;
+
+                    case "GenerateDeadImage":
+                        _ = HorrorEffectManager.GenerateDeadAvatarImageAsync(data);
+                        break;
+
+                    case "RunActionSequence":
+                        StartActionSequence(data);
+                        break;
+
+                    case "CancelActionSequence":
+                        CancelActionSequence();
+                        break;
+
                     case "RestoreEffects":
+                        CancelActionSequence();
+                        HorrorEffectManager.CloseAll();
                         DesktopAudioManager.StopAll();
                         AnimatedWallpaperManager.Stop();
                         IntPtr restoreWindow = FindRobloxWindow(_processId);
                         if (restoreWindow != IntPtr.Zero)
                             RestoreWindow(restoreWindow);
-                        App.Logger.WriteLine("BloxstrapRpcReader", "Restored Corestrap-managed audio, wallpaper animation and Roblox window effects.");
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Restored Corestrap-managed windows, audio, wallpaper animation and Roblox window effects.");
                         break;
 
                     case "DownloadWallpaper":
@@ -526,6 +587,91 @@ namespace Bloxstrap.RobloxInterfaces
                 || ex is ArgumentException)
             {
                 App.Logger.WriteException("BloxstrapRpcReader", ex);
+            }
+        }
+
+        private static void StartActionSequence(JsonElement steps)
+        {
+            if (steps.ValueKind != JsonValueKind.Array || steps.GetArrayLength() == 0 || steps.GetArrayLength() > 24)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "RunActionSequence requires an array containing 1 to 24 locally defined steps.");
+                return;
+            }
+
+            CancelActionSequence();
+
+            var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            _actionSequenceCancellation = cancellation;
+            JsonElement safeSteps = steps.Clone();
+
+            _ = RunActionSequenceAsync(safeSteps, cancellation);
+        }
+
+        private static async Task RunActionSequenceAsync(JsonElement steps, CancellationTokenSource cancellation)
+        {
+            try
+            {
+                foreach (JsonElement step in steps.EnumerateArray())
+                {
+                    cancellation.Token.ThrowIfCancellationRequested();
+
+                    if (step.ValueKind != JsonValueKind.Object ||
+                        !TryGetString(step, "command", out string command) ||
+                        !CustomActionManager.IsSequenceCommandAllowed(command))
+                    {
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Stopped an action sequence because a step used an invalid or unsupported command.");
+                        break;
+                    }
+
+                    int delayMs = TryGetInt(step, "delayMs", out int requestedDelay)
+                        ? Math.Clamp(requestedDelay, 0, 10000)
+                        : 0;
+
+                    if (delayMs > 0)
+                        await Task.Delay(delayMs, cancellation.Token).ConfigureAwait(false);
+
+                    JsonElement stepData = step.TryGetProperty("data", out JsonElement suppliedData)
+                        && suppliedData.ValueKind == JsonValueKind.Object
+                        ? suppliedData.Clone()
+                        : JsonDocument.Parse("{}").RootElement.Clone();
+
+                    if (Application.Current is null)
+                        break;
+
+                    await Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        if (IsDesktopActionsEnabled)
+                            ExecuteDesktopAction(command, stepData, true);
+                    });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "Action sequence was cancelled or reached its maximum run time.");
+            }
+            finally
+            {
+                if (ReferenceEquals(_actionSequenceCancellation, cancellation))
+                    _actionSequenceCancellation = null;
+
+                cancellation.Dispose();
+            }
+        }
+
+        private static void CancelActionSequence()
+        {
+            CancellationTokenSource? cancellation = _actionSequenceCancellation;
+            _actionSequenceCancellation = null;
+
+            if (cancellation is not null)
+            {
+                try
+                {
+                    cancellation.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
 
