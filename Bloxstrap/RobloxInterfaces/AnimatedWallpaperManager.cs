@@ -22,6 +22,10 @@ namespace Bloxstrap.RobloxInterfaces
         private const uint SwpNoActivate = 0x0010;
         private const uint SwpShowWindow = 0x0040;
         private const int GwlStyle = -16;
+        private const int GwlExStyle = -20;
+        private const long WsExTransparent = 0x00000020L;
+        private const long WsExNoActivate = 0x08000000L;
+        private const long WsExToolWindow = 0x00000080L;
         private const long WsChild = 0x40000000L;
         private const long WsPopup = unchecked((long)0x80000000);
 
@@ -72,14 +76,18 @@ namespace Bloxstrap.RobloxInterfaces
                 style = (style & ~WsPopup) | WsChild;
                 SetWindowLongPtr(handle, GwlStyle, new IntPtr(style));
 
+                long extendedStyle = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+                extendedStyle |= WsExTransparent | WsExNoActivate | WsExToolWindow;
+                SetWindowLongPtr(handle, GwlExStyle, new IntPtr(extendedStyle));
+
                 SetParent(handle, workerWindow);
                 window.Show();
 
                 SetWindowPos(
                     handle,
                     IntPtr.Zero,
-                    0,
-                    0,
+                    (int)Math.Floor(SystemParameters.VirtualScreenLeft),
+                    (int)Math.Floor(SystemParameters.VirtualScreenTop),
                     (int)Math.Ceiling(SystemParameters.VirtualScreenWidth),
                     (int)Math.Ceiling(SystemParameters.VirtualScreenHeight),
                     SwpNoActivate | SwpShowWindow);
