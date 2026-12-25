@@ -368,7 +368,14 @@ namespace Bloxstrap.Integrations
                 activity.UniverseDetails = UniverseDetails.LoadFromCache(activity.UniverseId);
             }
 
-            var universeDetails = activity.UniverseDetails!;
+            var universeDetails = activity.UniverseDetails;
+            if (universeDetails is null)
+            {
+                App.Logger.WriteLine(
+                    LOG_IDENT,
+                    $"No matching game metadata was returned for universe ID {activity.UniverseId}; skipping Discord presence.");
+                return false;
+            }
 
             icon = universeDetails.Thumbnail.ImageUrl!;
 
