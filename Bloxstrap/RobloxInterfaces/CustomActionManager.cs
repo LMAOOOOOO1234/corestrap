@@ -124,7 +124,14 @@ separate Roblox window-control permission.
             "ResetWindow",
             "OpenNotepad",
             "OpenCalculator",
-            "OpenOutputFolder"
+            "OpenOutputFolder",
+            "PlayAudio",
+            "PlayVoiceLine",
+            "PlayRandomSound",
+            "StopAudio",
+            "SetVolume",
+            "AudioFade",
+            "RestoreEffects"
         };
 
         public static void EnsureCatalogExists()
