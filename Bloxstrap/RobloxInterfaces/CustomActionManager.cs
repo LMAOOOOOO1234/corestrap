@@ -135,6 +135,9 @@ Supported commands:
 - TypeText
 - ShowImage
 - PlayVideo
+- PauseVideo
+- ResumeVideo
+- SetVideoVolume
 - StopVideo
 - GenerateDeadImage
 - RunCustomAction (requests an enabled local action preset)
@@ -231,6 +234,9 @@ separate Roblox window-control permission.
             "TypeText",
             "ShowImage",
             "PlayVideo",
+            "PauseVideo",
+            "ResumeVideo",
+            "SetVideoVolume",
             "StopVideo",
             "GenerateDeadImage",
             "RestoreEffects"
@@ -252,6 +258,9 @@ separate Roblox window-control permission.
             "TypeText",
             "ShowImage",
             "PlayVideo",
+            "PauseVideo",
+            "ResumeVideo",
+            "SetVideoVolume",
             "StopVideo",
             "GenerateDeadImage"
         };
