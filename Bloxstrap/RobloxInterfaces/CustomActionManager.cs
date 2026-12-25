@@ -179,9 +179,15 @@ separate Roblox window-control permission.
                 }
 
                 command = action.Command;
-                data = action.Data.ValueKind == JsonValueKind.Undefined
-                    ? JsonDocument.Parse("{}").RootElement.Clone()
-                    : action.Data.Clone();
+                if (action.Data.ValueKind == JsonValueKind.Undefined)
+                {
+                    using JsonDocument emptyData = JsonDocument.Parse("{}");
+                    data = emptyData.RootElement.Clone();
+                }
+                else
+                {
+                    data = action.Data.Clone();
+                }
 
                 return true;
             }
