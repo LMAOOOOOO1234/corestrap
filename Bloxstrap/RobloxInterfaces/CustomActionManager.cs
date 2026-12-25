@@ -137,7 +137,7 @@ Supported commands:
 - PlayVideo
 - StopVideo
 - GenerateDeadImage
-- RunActionSequence (created from a local action's steps)
+- RunCustomAction (requests an enabled local action preset)
 - CancelActionSequence
 - RestoreEffects
 
