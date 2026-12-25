@@ -913,7 +913,7 @@ namespace Bloxstrap.RobloxInterfaces
         private static void ApplyWindowIcon(IntPtr window, string iconId)
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(
-                iconId, @"\\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\\z",
+                iconId, @"\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\z",
                 System.Text.RegularExpressions.RegexOptions.CultureInvariant))
             {
                 App.Logger.WriteLine("BloxstrapRpcReader", "EditRobloxWindow rejected an invalid icon ID.");
