@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -630,10 +631,17 @@ namespace Bloxstrap.RobloxInterfaces
                     if (delayMs > 0)
                         await Task.Delay(delayMs, cancellation.Token).ConfigureAwait(false);
 
-                    JsonElement stepData = step.TryGetProperty("data", out JsonElement suppliedData)
-                        && suppliedData.ValueKind == JsonValueKind.Object
-                        ? suppliedData.Clone()
-                        : JsonDocument.Parse("{}").RootElement.Clone();
+                    JsonElement stepData;
+                    if (step.TryGetProperty("data", out JsonElement suppliedData) &&
+                        suppliedData.ValueKind == JsonValueKind.Object)
+                    {
+                        stepData = suppliedData.Clone();
+                    }
+                    else
+                    {
+                        using JsonDocument emptyData = JsonDocument.Parse("{}");
+                        stepData = emptyData.RootElement.Clone();
+                    }
 
                     if (Application.Current is null)
                         break;
