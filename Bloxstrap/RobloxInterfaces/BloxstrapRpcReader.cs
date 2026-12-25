@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace Bloxstrap.RobloxInterfaces
 {
@@ -52,6 +53,8 @@ namespace Bloxstrap.RobloxInterfaces
         private static byte _alpha = 255;
         private static bool _useAlpha;
         private static uint _colorKey;
+        private static DispatcherTimer? _shakeTimer;
+        private static IntPtr _customWindowIcon = IntPtr.Zero;
 
         public static bool IsEnabled
         {
@@ -319,6 +322,10 @@ namespace Bloxstrap.RobloxInterfaces
                     ApplyBorderless(window, data.ValueKind == JsonValueKind.True);
                     break;
 
+                case "EditRobloxWindow":
+                    EditRobloxWindow(window, data);
+                    break;
+
                 default:
                     // Other SDK commands are intentionally not executed by this first reader.
                     App.Logger.WriteLine("BloxstrapRpcReader", $"Ignored unsupported command '{command}'.");
@@ -332,6 +339,7 @@ namespace Bloxstrap.RobloxInterfaces
             return command is "OpenNotepad"
                 or "OpenCalculator"
                 or "OpenOutputFolder"
+                or "OpenApp"
                 or "CreateTextFile"
                 or "CreatePngFile"
                 or "SetWallpaper"
@@ -383,6 +391,10 @@ namespace Bloxstrap.RobloxInterfaces
                         App.Logger.WriteLine("BloxstrapRpcReader", "Opened the Corestrap DesktopActions folder.");
                         break;
 
+                    case "OpenApp":
+                        DesktopAppManager.OpenApp(data);
+                        break;
+
                     case "CreateTextFile":
                         CreateTextFileFromRequest(data);
                         break;
@@ -401,6 +413,7 @@ namespace Bloxstrap.RobloxInterfaces
                     case "DownloadAndOpenText":
                     case "DownloadAndOpenAudio":
                     case "DownloadInstaller":
+                    case "DownloadAsset":
                         _ = DesktopAssetManager.HandleRequestAsync(command, data);
                         break;
                 }
@@ -606,15 +619,22 @@ namespace Bloxstrap.RobloxInterfaces
                 return;
             }
 
-            string? imagePath = GetSafeOutputPath(requestedName, ".png");
+            string extension = String.Equals(Path.GetExtension(requestedName), ".gif", StringComparison.OrdinalIgnoreCase)
+                ? ".gif"
+                : ".png";
+            string? imagePath = GetSafeOutputPath(requestedName, extension);
 
-            if (imagePath is null || !File.Exists(imagePath) || !IsPngFile(imagePath))
+            bool validImage = imagePath is not null &&
+                File.Exists(imagePath) &&
+                (extension == ".gif" ? IsGifFile(imagePath) : IsPngFile(imagePath));
+
+            if (!validImage)
             {
-                App.Logger.WriteLine("BloxstrapRpcReader", "SetWallpaper rejected: the requested PNG was not found in the Corestrap DesktopActions folder.");
+                App.Logger.WriteLine("BloxstrapRpcReader", "SetWallpaper rejected: the requested PNG or GIF was not found or was invalid in the Corestrap DesktopActions folder.");
                 return;
             }
 
-            string fileName = Path.GetFileName(imagePath);
+            string fileName = Path.GetFileName(imagePath!);
             if (!ConfirmDesktopAction(
                 $"A Roblox experience requested to set your Windows desktop wallpaper to '{fileName}'.\n\nThe file is located in:\n{GetDesktopActionsDirectory()}\n\nAllow this change?"))
             {
@@ -622,10 +642,44 @@ namespace Bloxstrap.RobloxInterfaces
                 return;
             }
 
-            if (SystemParametersInfo(20, 0, imagePath, 0x01 | 0x02))
-                App.Logger.WriteLine("BloxstrapRpcReader", $"Set desktop wallpaper to '{fileName}'.");
+            if (extension == ".gif")
+            {
+                AnimatedWallpaperManager.SetAnimatedWallpaper(imagePath!);
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Set animated desktop wallpaper to '{fileName}'.");
+            }
             else
-                App.Logger.WriteLine("BloxstrapRpcReader", $"SetWallpaper failed with Win32 error {Marshal.GetLastWin32Error()}.");
+            {
+                AnimatedWallpaperManager.Stop();
+                if (SystemParametersInfo(20, 0, imagePath!, 0x01 | 0x02))
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Set desktop wallpaper to '{fileName}'.");
+                else
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"SetWallpaper failed with Win32 error {Marshal.GetLastWin32Error()}.");
+            }
+        }
+
+        private static bool IsGifFile(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (stream.Length < 6)
+                    return false;
+
+                byte[] signature = new byte[6];
+                if (stream.Read(signature, 0, signature.Length) != signature.Length)
+                    return false;
+
+                string header = Encoding.ASCII.GetString(signature);
+                return header == "GIF87a" || header == "GIF89a";
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
 
         private static bool IsPngFile(string path)
@@ -738,15 +792,154 @@ namespace Bloxstrap.RobloxInterfaces
 
         private static void RestoreWindow(IntPtr window)
         {
-            if (_originalWindowRect is not NativeRect original)
+            _shakeTimer?.Stop();
+            _shakeTimer = null;
+
+            if (_originalWindowRect is NativeRect original)
+            {
+                int width = original.Right - original.Left;
+                int height = original.Bottom - original.Top;
+
+                if (SetWindowPos(window, IntPtr.Zero, original.Left, original.Top, width, height,
+                    SwpNoZOrder | SwpNoActivate | SwpShowWindow))
+                    _lastWindowRect = original;
+            }
+
+            if (_originalWindowStyle is IntPtr originalStyle)
+            {
+                SetWindowLongPtr(window, GwlStyle, originalStyle);
+                SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0,
+                    SwpNoZOrder | SwpNoActivate | SwpNoMove | SwpNoSize | SwpFrameChanged);
+            }
+
+            SendMessage(window, 0x0080, new IntPtr(1), IntPtr.Zero);
+            SendMessage(window, 0x0080, IntPtr.Zero, IntPtr.Zero);
+            if (_customWindowIcon != IntPtr.Zero)
+            {
+                DestroyIcon(_customWindowIcon);
+                _customWindowIcon = IntPtr.Zero;
+            }
+        }
+
+        private static void EditRobloxWindow(IntPtr window, JsonElement data)
+        {
+            if (data.ValueKind != JsonValueKind.Object)
                 return;
 
-            int width = original.Right - original.Left;
-            int height = original.Bottom - original.Top;
+            bool hasGeometry =
+                data.TryGetProperty("x", out _) ||
+                data.TryGetProperty("y", out _) ||
+                data.TryGetProperty("width", out _) ||
+                data.TryGetProperty("height", out _);
 
-            if (SetWindowPos(window, IntPtr.Zero, original.Left, original.Top, width, height,
-                SwpNoZOrder | SwpNoActivate | SwpShowWindow))
-                _lastWindowRect = original;
+            if (hasGeometry)
+                ApplyWindowData(window, data);
+
+            if (data.TryGetProperty("title", out JsonElement titleElement) &&
+                titleElement.ValueKind == JsonValueKind.String)
+            {
+                string title = titleElement.GetString() ?? String.Empty;
+                if (title.Length <= 128)
+                    SetWindowText(window, title);
+            }
+
+            if (data.TryGetProperty("borderless", out JsonElement borderlessElement) &&
+                (borderlessElement.ValueKind == JsonValueKind.True || borderlessElement.ValueKind == JsonValueKind.False))
+                ApplyBorderless(window, borderlessElement.GetBoolean());
+
+            if (data.TryGetProperty("transparency", out _))
+                ApplyTransparency(window, data);
+
+            if (data.TryGetProperty("shake", out JsonElement shakeElement) &&
+                shakeElement.ValueKind == JsonValueKind.True)
+                StartWindowShake(window, data);
+
+            if (TryGetString(data, "icon", out string iconId))
+                ApplyWindowIcon(window, iconId);
+        }
+
+        private static void StartWindowShake(IntPtr window, JsonElement data)
+        {
+            if (!GetWindowRect(window, out NativeRect baseRect))
+                return;
+
+            int durationMs = TryGetInt(data, "shakeDurationMs", out int requestedDuration)
+                ? Math.Clamp(requestedDuration, 100, 2000)
+                : 700;
+
+            int intensity = TryGetInt(data, "shakeIntensity", out int requestedIntensity)
+                ? Math.Clamp(requestedIntensity, 1, 12)
+                : 5;
+
+            _shakeTimer?.Stop();
+
+            DateTime startedUtc = DateTime.UtcNow;
+            var random = new Random();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(35) };
+
+            timer.Tick += (_, _) =>
+            {
+                if (DateTime.UtcNow - startedUtc >= TimeSpan.FromMilliseconds(durationMs) || !IsWindow(window))
+                {
+                    timer.Stop();
+                    if (IsWindow(window))
+                    {
+                        int finalWidth = baseRect.Right - baseRect.Left;
+                        int finalHeight = baseRect.Bottom - baseRect.Top;
+                        SetWindowPos(window, IntPtr.Zero, baseRect.Left, baseRect.Top, finalWidth, finalHeight,
+                            SwpNoZOrder | SwpNoActivate | SwpShowWindow);
+                    }
+
+                    if (ReferenceEquals(_shakeTimer, timer))
+                        _shakeTimer = null;
+
+                    return;
+                }
+
+                int dx = random.Next(-intensity, intensity + 1);
+                int dy = random.Next(-intensity, intensity + 1);
+                int width = baseRect.Right - baseRect.Left;
+                int height = baseRect.Bottom - baseRect.Top;
+
+                SetWindowPos(window, IntPtr.Zero, baseRect.Left + dx, baseRect.Top + dy, width, height,
+                    SwpNoZOrder | SwpNoActivate | SwpShowWindow);
+            };
+
+            _shakeTimer = timer;
+            timer.Start();
+        }
+
+        private static void ApplyWindowIcon(IntPtr window, string iconId)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(
+                iconId, @"\\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\\z",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", "EditRobloxWindow rejected an invalid icon ID.");
+                return;
+            }
+
+            string iconPath = Path.Combine(GetDesktopActionsDirectory(), "Files", iconId + ".ico");
+            if (!File.Exists(iconPath))
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Window icon '{iconId}.ico' was not found in the DesktopActions Files folder.");
+                return;
+            }
+
+            IntPtr icon = LoadImage(IntPtr.Zero, iconPath, 1, 0, 0, 0x0010 | 0x0040);
+            if (icon == IntPtr.Zero)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not load window icon '{iconId}.ico'.");
+                return;
+            }
+
+            SendMessage(window, 0x0080, new IntPtr(1), icon);
+            SendMessage(window, 0x0080, IntPtr.Zero, icon);
+
+            if (_customWindowIcon != IntPtr.Zero)
+                DestroyIcon(_customWindowIcon);
+
+            _customWindowIcon = icon;
         }
 
         private static void ApplyTransparency(IntPtr window, JsonElement data)
@@ -829,6 +1022,19 @@ namespace Bloxstrap.RobloxInterfaces
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetWindowText(IntPtr hWnd, string text);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int desiredWidth, int desiredHeight, uint loadFlags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint colorKey, byte alpha, uint flags);
