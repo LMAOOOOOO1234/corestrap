@@ -404,7 +404,14 @@ namespace Bloxstrap.RobloxInterfaces
                 or "DownloadAndOpenText"
                 or "DownloadAndOpenAudio"
                 or "DownloadInstaller"
-                or "DownloadAsset";
+                or "DownloadAsset"
+                or "PlayAudio"
+                or "PlayVoiceLine"
+                or "PlayRandomSound"
+                or "StopAudio"
+                or "SetVolume"
+                or "AudioFade"
+                or "RestoreEffects";
         }
 
         private static void ExecuteDesktopAction(string command, JsonElement data)
@@ -466,6 +473,39 @@ namespace Bloxstrap.RobloxInterfaces
                     case "StopAnimatedWallpaper":
                         AnimatedWallpaperManager.Stop();
                         App.Logger.WriteLine("BloxstrapRpcReader", "Stopped the animated desktop wallpaper.");
+                        break;
+
+                    case "PlayAudio":
+                        DesktopAudioManager.Play(data);
+                        break;
+
+                    case "PlayVoiceLine":
+                        DesktopAudioManager.PlayVoiceLine(data);
+                        break;
+
+                    case "PlayRandomSound":
+                        DesktopAudioManager.PlayRandom(data);
+                        break;
+
+                    case "StopAudio":
+                        DesktopAudioManager.Stop(data);
+                        break;
+
+                    case "SetVolume":
+                        DesktopAudioManager.SetVolume(data);
+                        break;
+
+                    case "AudioFade":
+                        DesktopAudioManager.Fade(data);
+                        break;
+
+                    case "RestoreEffects":
+                        DesktopAudioManager.StopAll();
+                        AnimatedWallpaperManager.Stop();
+                        IntPtr restoreWindow = FindRobloxWindow(_processId);
+                        if (restoreWindow != IntPtr.Zero)
+                            RestoreWindow(restoreWindow);
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Restored Corestrap-managed audio, wallpaper animation and Roblox window effects.");
                         break;
 
                     case "DownloadWallpaper":
