@@ -553,8 +553,7 @@ namespace Bloxstrap.RobloxInterfaces
                     ShowImage(showRequest.RootElement);
                 });
             }
-            catch (Exception ex) when (ex is HttpRequestException || ex is IOException || ex is JsonException ||
-                ex is InvalidDataException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+            catch (Exception ex)
             {
                 App.Logger.WriteLine("BloxstrapRpcReader", $"Could not generate DEAD avatar image: {ex.Message}");
             }
