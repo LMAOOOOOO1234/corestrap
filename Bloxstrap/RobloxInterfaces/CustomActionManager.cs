@@ -141,8 +141,42 @@ separate Roblox window-control permission.
             "StopAudio",
             "SetVolume",
             "AudioFade",
+            "ShowOverlay",
+            "ShowFakeCrashScreen",
+            "ShowErrorDialog",
+            "ShowNotification",
+            "TypeText",
+            "ShowImage",
+            "PlayVideo",
+            "StopVideo",
+            "GenerateDeadImage",
             "RestoreEffects"
         };
+
+        // Action sequences deliberately exclude application launching and downloads.
+        private static readonly HashSet<string> SequenceCommands = new(StringComparer.Ordinal)
+        {
+            "PlayAudio",
+            "PlayVoiceLine",
+            "PlayRandomSound",
+            "StopAudio",
+            "SetVolume",
+            "AudioFade",
+            "ShowOverlay",
+            "ShowFakeCrashScreen",
+            "ShowErrorDialog",
+            "ShowNotification",
+            "TypeText",
+            "ShowImage",
+            "PlayVideo",
+            "StopVideo",
+            "GenerateDeadImage"
+        };
+
+        public static bool IsSequenceCommandAllowed(string command)
+        {
+            return SequenceCommands.Contains(command);
+        }
 
         public static void EnsureCatalogExists()
         {
@@ -189,6 +223,23 @@ separate Roblox window-control permission.
                 {
                     App.Logger.WriteLine("BloxstrapRpcReader", $"Custom action '{actionId}' was not found or is disabled in actions.json.");
                     return false;
+                }
+
+                if (action.Steps is { Count: > 0 })
+                {
+                    if (action.Steps.Count > 24 ||
+                        action.Steps.Any(step => step is null || !SequenceCommands.Contains(step.Command)))
+                    {
+                        App.Logger.WriteLine("BloxstrapRpcReader", $"Custom action '{actionId}' contains an invalid sequence.");
+                        return false;
+                    }
+
+                    command = "RunActionSequence";
+                    using JsonDocument stepsDocument = JsonDocument.Parse(JsonSerializer.Serialize(
+                        action.Steps,
+                        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+                    data = stepsDocument.RootElement.Clone();
+                    return true;
                 }
 
                 if (!AllowedCommands.Contains(action.Command))
@@ -238,7 +289,15 @@ separate Roblox window-control permission.
             public string Name { get; set; } = String.Empty;
             public string Command { get; set; } = String.Empty;
             public JsonElement Data { get; set; }
+            public List<CustomActionStep>? Steps { get; set; }
             public bool Enabled { get; set; }
+        }
+
+        private sealed class CustomActionStep
+        {
+            public string Command { get; set; } = String.Empty;
+            public JsonElement Data { get; set; }
+            public int DelayMs { get; set; }
         }
     }
 }
