@@ -472,6 +472,32 @@ namespace Bloxstrap.RobloxInterfaces
 
                     App.Logger.WriteLine("BloxstrapRpcReader",
                         $"Started video '{Path.GetFileName(path)}' (duration={duration}, {audioState}, video={player.HasVideo}, volume={player.Volume:0.00}).");
+
+                    // Log a few playback-position samples to distinguish a running decoder
+                    // from a media file that opens but never advances.
+                    var playbackProbe = new DispatcherTimer
+                    {
+                        Interval = TimeSpan.FromMilliseconds(750)
+                    };
+                    int probeCount = 0;
+                    TimeSpan previousPosition = player.Position;
+                    playbackProbe.Tick += (_, _) =>
+                    {
+                        if (!ReferenceEquals(_videoPlayer, player) || !window.IsVisible || probeCount >= 4)
+                        {
+                            playbackProbe.Stop();
+                            ActiveTimers.Remove(playbackProbe);
+                            return;
+                        }
+
+                        probeCount++;
+                        TimeSpan currentPosition = player.Position;
+                        App.Logger.WriteLine("BloxstrapRpcReader",
+                            $"Video playback probe {probeCount}: position={currentPosition}, advanced={currentPosition > previousPosition}.");
+                        previousPosition = currentPosition;
+                    };
+                    ActiveTimers.Add(playbackProbe);
+                    playbackProbe.Start();
                 }), System.Windows.Threading.DispatcherPriority.Loaded);
             };
 
@@ -485,6 +511,9 @@ namespace Bloxstrap.RobloxInterfaces
 
             player.MediaEnded += (_, _) =>
             {
+                if (!ReferenceEquals(_videoPlayer, player))
+                    return;
+
                 if (loop)
                 {
                     player.Position = TimeSpan.Zero;
