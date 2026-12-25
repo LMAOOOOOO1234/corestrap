@@ -397,6 +397,7 @@ namespace Bloxstrap.RobloxInterfaces
                 or "CreateTextFile"
                 or "CreatePngFile"
                 or "SetWallpaper"
+                or "StopAnimatedWallpaper"
                 or "DownloadWallpaper"
                 or "DownloadAndOpenImage"
                 or "DownloadAndOpenVideo"
@@ -460,6 +461,11 @@ namespace Bloxstrap.RobloxInterfaces
 
                     case "SetWallpaper":
                         SetWallpaperFromRequest(data);
+                        break;
+
+                    case "StopAnimatedWallpaper":
+                        AnimatedWallpaperManager.Stop();
+                        App.Logger.WriteLine("BloxstrapRpcReader", "Stopped the animated desktop wallpaper.");
                         break;
 
                     case "DownloadWallpaper":
