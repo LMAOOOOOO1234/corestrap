@@ -348,7 +348,8 @@ namespace Bloxstrap.RobloxInterfaces
                 or "DownloadAndOpenVideo"
                 or "DownloadAndOpenText"
                 or "DownloadAndOpenAudio"
-                or "DownloadInstaller";
+                or "DownloadInstaller"
+                or "DownloadAsset";
         }
 
         private static void ExecuteDesktopAction(string command, JsonElement data)
