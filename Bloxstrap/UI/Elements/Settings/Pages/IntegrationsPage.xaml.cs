@@ -26,6 +26,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             DataContext = new IntegrationsViewModel();
             InitializeComponent();
 
+            DesktopAppManager.EnsureCatalogExists();
             EnableDesktopRpcCheckBox.IsChecked = App.Settings.Prop.EnableDesktopActionsRPC;
             SkipAssetConfirmationCheckBox.IsChecked = App.Settings.Prop.SkipDesktopAssetConfirmation;
             _loadingDesktopSettings = false;
@@ -66,6 +67,26 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
             {
                 Frontend.ShowMessageBox($"Could not open the asset catalog: {ex.Message}", MessageBoxImage.Error, MessageBoxButton.OK);
+            }
+        }
+
+        private void OpenAppCatalog_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                DesktopAppManager.EnsureCatalogExists();
+                string catalogPath = Path.Combine(_desktopActionsDirectory, "apps.json");
+
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "notepad.exe",
+                    Arguments = "\"" + catalogPath + "\"",
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                Frontend.ShowMessageBox($"Could not open the app catalog: {ex.Message}", MessageBoxImage.Error, MessageBoxButton.OK);
             }
         }
 
