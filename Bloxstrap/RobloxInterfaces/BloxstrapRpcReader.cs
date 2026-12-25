@@ -50,6 +50,10 @@ namespace Bloxstrap.RobloxInterfaces
         private static NativeRect? _originalWindowRect;
         private static NativeRect? _lastWindowRect;
         private static IntPtr? _originalWindowStyle;
+        private static IntPtr? _originalWindowExtendedStyle;
+        private static string? _originalWindowTitle;
+        private static IntPtr _originalLargeIcon = IntPtr.Zero;
+        private static IntPtr _originalSmallIcon = IntPtr.Zero;
 
         private static byte _alpha = 255;
         private static bool _useAlpha;
@@ -104,6 +108,12 @@ namespace Bloxstrap.RobloxInterfaces
                 _originalWindowRect = null;
                 _lastWindowRect = null;
                 _originalWindowStyle = null;
+                _originalWindowExtendedStyle = null;
+                _originalWindowTitle = null;
+                _originalLargeIcon = IntPtr.Zero;
+                _originalSmallIcon = IntPtr.Zero;
+                _shakeTimer?.Stop();
+                _shakeTimer = null;
 
                 _alpha = 255;
                 _useAlpha = false;
@@ -791,6 +801,10 @@ namespace Bloxstrap.RobloxInterfaces
             _originalWindowRect = rect;
             _lastWindowRect = rect;
             _originalWindowStyle = GetWindowLongPtr(window, GwlStyle);
+            _originalWindowExtendedStyle = GetWindowLongPtr(window, GwlExStyle);
+            _originalWindowTitle = GetWindowTitle(window);
+            _originalLargeIcon = SendMessage(window, 0x007F, new IntPtr(1), IntPtr.Zero);
+            _originalSmallIcon = SendMessage(window, 0x007F, IntPtr.Zero, IntPtr.Zero);
         }
 
         private static void ApplyWindowData(IntPtr window, JsonElement data)
@@ -846,14 +860,19 @@ namespace Bloxstrap.RobloxInterfaces
             }
 
             if (_originalWindowStyle is IntPtr originalStyle)
-            {
                 SetWindowLongPtr(window, GwlStyle, originalStyle);
-                SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0,
-                    SwpNoZOrder | SwpNoActivate | SwpNoMove | SwpNoSize | SwpFrameChanged);
-            }
 
-            SendMessage(window, 0x0080, new IntPtr(1), IntPtr.Zero);
-            SendMessage(window, 0x0080, IntPtr.Zero, IntPtr.Zero);
+            if (_originalWindowExtendedStyle is IntPtr originalExtendedStyle)
+                SetWindowLongPtr(window, GwlExStyle, originalExtendedStyle);
+
+            SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0,
+                SwpNoZOrder | SwpNoActivate | SwpNoMove | SwpNoSize | SwpFrameChanged);
+
+            if (_originalWindowTitle is string originalTitle)
+                SetWindowText(window, originalTitle);
+
+            SendMessage(window, 0x0080, new IntPtr(1), _originalLargeIcon);
+            SendMessage(window, 0x0080, IntPtr.Zero, _originalSmallIcon);
             if (_customWindowIcon != IntPtr.Zero)
             {
                 DestroyIcon(_customWindowIcon);
@@ -1062,6 +1081,16 @@ namespace Bloxstrap.RobloxInterfaces
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetWindowText(IntPtr hWnd, string text);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+
+        private static string GetWindowTitle(IntPtr window)
+        {
+            var title = new StringBuilder(512);
+            GetWindowText(window, title, title.Capacity);
+            return title.ToString();
+        }
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool IsWindow(IntPtr hWnd);
