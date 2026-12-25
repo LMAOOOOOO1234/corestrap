@@ -22,6 +22,7 @@ namespace Bloxstrap.RobloxInterfaces
     {
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
         private static readonly Dictionary<Window, DispatcherTimer> CloseTimers = new();
+        private static readonly HashSet<Window> ActiveWindows = new();
         private static readonly List<DispatcherTimer> ActiveTimers = new();
         private static Window? _videoWindow;
         private static MediaElement? _videoPlayer;
@@ -524,7 +525,7 @@ namespace Bloxstrap.RobloxInterfaces
                 timer.Stop();
             ActiveTimers.Clear();
 
-            foreach (Window window in CloseTimers.Keys.ToArray())
+            foreach (Window window in ActiveWindows.ToArray())
                 CloseWindow(window);
         }
 
@@ -662,8 +663,10 @@ namespace Bloxstrap.RobloxInterfaces
 
         private static void RegisterWindow(Window window)
         {
+            ActiveWindows.Add(window);
             window.Closed += (_, _) =>
             {
+                ActiveWindows.Remove(window);
                 if (CloseTimers.TryGetValue(window, out DispatcherTimer? timer))
                 {
                     timer.Stop();
