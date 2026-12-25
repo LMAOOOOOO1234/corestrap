@@ -29,9 +29,19 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
             DesktopAppManager.EnsureCatalogExists();
             CustomActionManager.EnsureCatalogExists();
             DesktopAudioManager.EnsureCatalogExists();
+            EnableWindowRpcCheckBox.IsChecked = App.Settings.Prop.EnableBloxstrapRPC;
             EnableDesktopRpcCheckBox.IsChecked = App.Settings.Prop.EnableDesktopActionsRPC;
             SkipAssetConfirmationCheckBox.IsChecked = App.Settings.Prop.SkipDesktopAssetConfirmation;
             _loadingDesktopSettings = false;
+        }
+
+        private void WindowRpcSetting_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingDesktopSettings)
+                return;
+
+            App.Settings.Prop.EnableBloxstrapRPC = EnableWindowRpcCheckBox.IsChecked == true;
+            App.Settings.Save();
         }
 
         private void DesktopRpcSetting_Changed(object sender, RoutedEventArgs e)
