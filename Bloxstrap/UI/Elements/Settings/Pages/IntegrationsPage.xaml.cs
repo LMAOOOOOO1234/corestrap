@@ -28,6 +28,7 @@ namespace Bloxstrap.UI.Elements.Settings.Pages
 
             DesktopAppManager.EnsureCatalogExists();
             CustomActionManager.EnsureCatalogExists();
+            DesktopAudioManager.EnsureCatalogExists();
             EnableDesktopRpcCheckBox.IsChecked = App.Settings.Prop.EnableDesktopActionsRPC;
             SkipAssetConfirmationCheckBox.IsChecked = App.Settings.Prop.SkipDesktopAssetConfirmation;
             _loadingDesktopSettings = false;
