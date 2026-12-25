@@ -114,6 +114,11 @@ namespace Bloxstrap.RobloxInterfaces
                 _originalSmallIcon = IntPtr.Zero;
                 _shakeTimer?.Stop();
                 _shakeTimer = null;
+                if (_customWindowIcon != IntPtr.Zero)
+                {
+                    DestroyIcon(_customWindowIcon);
+                    _customWindowIcon = IntPtr.Zero;
+                }
 
                 _alpha = 255;
                 _useAlpha = false;
@@ -985,7 +990,7 @@ namespace Bloxstrap.RobloxInterfaces
                 return;
             }
 
-            IntPtr icon = LoadImage(IntPtr.Zero, iconPath, 1, 0, 0, 0x0010 | 0x0040);
+            IntPtr icon = LoadImage(IntPtr.Zero, iconPath, 1, 0, 0, 0x0010);
             if (icon == IntPtr.Zero)
             {
                 App.Logger.WriteLine("BloxstrapRpcReader", $"Could not load window icon '{iconId}.ico'.");
