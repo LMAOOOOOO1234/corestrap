@@ -105,6 +105,7 @@ separate Roblox window-control permission.
         {
             "OpenApp",
             "SetWallpaper",
+            "StopAnimatedWallpaper",
             "DownloadWallpaper",
             "DownloadAndOpenImage",
             "DownloadAndOpenVideo",
