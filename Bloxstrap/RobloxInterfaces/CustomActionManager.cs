@@ -79,6 +79,16 @@ Supported commands:
 - OpenNotepad
 - OpenCalculator
 - OpenOutputFolder
+- PlayAudio
+- PlayVoiceLine
+- PlayRandomSound
+- StopAudio
+- SetVolume
+- AudioFade
+- RestoreEffects
+
+Audio commands use IDs from sounds.json. Sound files must be placed in the local Audio folder.
+RestoreEffects stops Corestrap audio, animated wallpaper and restores the Roblox window state.
 
 Example:
 {
