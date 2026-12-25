@@ -60,6 +60,8 @@ namespace Bloxstrap.RobloxInterfaces
         private static bool _useAlpha;
         private static uint _colorKey;
         private static DispatcherTimer? _shakeTimer;
+        private static NativeRect? _shakeBaseRect;
+        private static IntPtr _shakeWindow = IntPtr.Zero;
         private static IntPtr _customWindowIcon = IntPtr.Zero;
         private static CancellationTokenSource? _actionSequenceCancellation;
 
@@ -116,6 +118,8 @@ namespace Bloxstrap.RobloxInterfaces
                 _originalSmallIcon = IntPtr.Zero;
                 _shakeTimer?.Stop();
                 _shakeTimer = null;
+                _shakeBaseRect = null;
+                _shakeWindow = IntPtr.Zero;
                 if (_customWindowIcon != IntPtr.Zero)
                 {
                     DestroyIcon(_customWindowIcon);
@@ -1145,6 +1149,9 @@ namespace Bloxstrap.RobloxInterfaces
 
         private static void StartWindowShake(IntPtr window, JsonElement data)
         {
+            // Restore an earlier shake before capturing the new starting position.
+            StopWindowShake(true);
+
             if (!GetWindowRect(window, out NativeRect baseRect))
                 return;
 
@@ -1156,33 +1163,47 @@ namespace Bloxstrap.RobloxInterfaces
                 ? Math.Clamp(requestedIntensity, 1, 12)
                 : 5;
 
-            _shakeTimer?.Stop();
+            var stopwatch = Stopwatch.StartNew();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
 
-            DateTime startedUtc = DateTime.UtcNow;
-            var random = new Random();
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(35) };
+            _shakeWindow = window;
+            _shakeBaseRect = baseRect;
+            _shakeTimer = timer;
 
             timer.Tick += (_, _) =>
             {
-                if (DateTime.UtcNow - startedUtc >= TimeSpan.FromMilliseconds(durationMs) || !IsWindow(window))
+                if (!ReferenceEquals(_shakeTimer, timer))
                 {
                     timer.Stop();
-                    if (IsWindow(window))
-                    {
-                        int finalWidth = baseRect.Right - baseRect.Left;
-                        int finalHeight = baseRect.Bottom - baseRect.Top;
-                        SetWindowPos(window, IntPtr.Zero, baseRect.Left, baseRect.Top, finalWidth, finalHeight,
-                            SwpNoZOrder | SwpNoActivate | SwpShowWindow);
-                    }
-
-                    if (ReferenceEquals(_shakeTimer, timer))
-                        _shakeTimer = null;
-
                     return;
                 }
 
-                int dx = random.Next(-intensity, intensity + 1);
-                int dy = random.Next(-intensity, intensity + 1);
+                if (stopwatch.ElapsedMilliseconds >= durationMs || !IsWindow(window))
+                {
+                    StopWindowShake(true);
+                    return;
+                }
+
+                double elapsed = stopwatch.Elapsed.TotalSeconds;
+                double progress = Math.Clamp(stopwatch.Elapsed.TotalMilliseconds / durationMs, 0d, 1d);
+
+                // Ease the movement in and out so it does not abruptly start or stop.
+                double fadeIn = Math.Clamp(progress * 10d, 0d, 1d);
+                double fadeOut = Math.Clamp((1d - progress) * 6d, 0d, 1d);
+                double envelope = Math.Min(fadeIn, fadeOut);
+                envelope = envelope * envelope * (3d - 2d * envelope);
+
+                // Blend two smooth oscillations per axis instead of jumping to random pixels.
+                double phase = Math.PI * 2d * elapsed;
+                double xWave =
+                    (Math.Sin(phase * 10.5d) * 0.68d) +
+                    (Math.Sin(phase * 16.5d + 0.75d) * 0.32d);
+                double yWave =
+                    (Math.Sin(phase * 8.5d + 1.1d) * 0.68d) +
+                    (Math.Sin(phase * 14d + 2.0d) * 0.32d);
+
+                int dx = (int)Math.Round(xWave * intensity * envelope);
+                int dy = (int)Math.Round(yWave * intensity * envelope);
                 int width = baseRect.Right - baseRect.Left;
                 int height = baseRect.Bottom - baseRect.Top;
 
@@ -1190,8 +1211,31 @@ namespace Bloxstrap.RobloxInterfaces
                     SwpNoZOrder | SwpNoActivate | SwpShowWindow);
             };
 
-            _shakeTimer = timer;
             timer.Start();
+            App.Logger.WriteLine("BloxstrapRpcReader",
+                $"Started smooth window shake ({durationMs} ms, intensity {intensity}).");
+        }
+
+        private static void StopWindowShake(bool restorePosition)
+        {
+            DispatcherTimer? timer = _shakeTimer;
+            IntPtr window = _shakeWindow;
+            NativeRect? baseRect = _shakeBaseRect;
+
+            _shakeTimer = null;
+            _shakeWindow = IntPtr.Zero;
+            _shakeBaseRect = null;
+            timer?.Stop();
+
+            if (!restorePosition || window == IntPtr.Zero || !baseRect.HasValue || !IsWindow(window))
+                return;
+
+            NativeRect rect = baseRect.Value;
+            int width = rect.Right - rect.Left;
+            int height = rect.Bottom - rect.Top;
+
+            SetWindowPos(window, IntPtr.Zero, rect.Left, rect.Top, width, height,
+                SwpNoZOrder | SwpNoActivate | SwpShowWindow);
         }
 
         private static void ApplyWindowIcon(IntPtr window, string iconId)
