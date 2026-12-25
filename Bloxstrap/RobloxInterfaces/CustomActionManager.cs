@@ -41,6 +41,42 @@ namespace Bloxstrap.RobloxInterfaces
         ""app"": ""notepad""
       },
       ""enabled"": false
+    },
+    {
+      ""id"": ""example_horror_sequence"",
+      ""name"": ""Example horror sequence"",
+      ""steps"": [
+        {
+          ""command"": ""ShowOverlay"",
+          ""data"": {
+            ""title"": ""SIGNAL LOST"",
+            ""message"": ""Do not adjust your screen."",
+            ""durationMs"": 4500,
+            ""flicker"": true,
+            ""scanlines"": true
+          },
+          ""delayMs"": 0
+        },
+        {
+          ""command"": ""PlayRandomSound"",
+          ""data"": {
+            ""group"": ""stingers"",
+            ""channel"": ""sfx"",
+            ""volume"": 0.8
+          },
+          ""delayMs"": 500
+        },
+        {
+          ""command"": ""TypeText"",
+          ""data"": {
+            ""text"": ""connection terminated..."",
+            ""charactersPerSecond"": 28,
+            ""durationMs"": 12000
+          },
+          ""delayMs"": 900
+        }
+      ],
+      ""enabled"": false
     }
   ]
 }
@@ -53,9 +89,16 @@ Edit actions.json to create action IDs for your Roblox experience.
 Each action has:
 - id: lowercase letters, numbers, hyphens or underscores; this is the ID sent by Roblox
 - name: local description
-- command: one of the supported Corestrap commands
+- command: one supported Corestrap command (for a single-step action)
 - data: the normal data object for that command
+- steps: optional ordered list for a sequence; use steps instead of command/data
 - enabled: must be true before the action can be requested
+
+Sequences:
+- 1 to 24 steps, each with command, data object and optional delayMs (0 to 10,000)
+- maximum sequence runtime is 2 minutes
+- sequences can only use local audio and visual effects; they cannot launch apps or download files
+- Roblox requests an action ID only; it cannot provide steps or command data
 
 Supported commands:
 - OpenApp
@@ -85,6 +128,17 @@ Supported commands:
 - StopAudio
 - SetVolume
 - AudioFade
+- ShowOverlay
+- ShowFakeCrashScreen (simulated screen, not a real Windows crash)
+- ShowErrorDialog
+- ShowNotification
+- TypeText
+- ShowImage
+- PlayVideo
+- StopVideo
+- GenerateDeadImage
+- RunActionSequence (created from a local action's steps)
+- CancelActionSequence
 - RestoreEffects
 
 Audio commands use IDs from sounds.json. Sound files must be placed in the local Audio folder.
@@ -102,6 +156,35 @@ Example:
   },
   ""enabled"": true
 }
+
+Action sequence example:
+{
+  ""id"": ""death_sequence"",
+  ""name"": ""Death sequence"",
+  ""steps"": [
+    {
+      ""command"": ""ShowOverlay"",
+      ""data"": { ""title"": ""SIGNAL LOST"", ""message"": ""NO RESPONSE"", ""durationMs"": 5000, ""flicker"": true, ""scanlines"": true },
+      ""delayMs"": 0
+    },
+    {
+      ""command"": ""PlayRandomSound"",
+      ""data"": { ""group"": ""stingers"", ""channel"": ""sfx"", ""volume"": 0.8 },
+      ""delayMs"": 400
+    },
+    {
+      ""command"": ""TypeText"",
+      ""data"": { ""text"": ""connection terminated..."", ""charactersPerSecond"": 28 },
+      ""delayMs"": 900
+    }
+  ],
+  ""enabled"": true
+}
+
+Start it in Roblox:
+send(""RunCustomAction"", { id = ""death_sequence"" })
+Cancel it:
+send(""CancelActionSequence"", {})
 
 Roblox only sends the action ID:
 send(""RunCustomAction"", { id = ""shake"" })
@@ -228,7 +311,7 @@ separate Roblox window-control permission.
                 if (action.Steps is { Count: > 0 })
                 {
                     if (action.Steps.Count > 24 ||
-                        action.Steps.Any(step => step is null || !SequenceCommands.Contains(step.Command)))
+                        action.Steps.Any(step => step is null || !SequenceCommands.Contains(step.Command) || step.Data.ValueKind != JsonValueKind.Object))
                     {
                         App.Logger.WriteLine("BloxstrapRpcReader", $"Custom action '{actionId}' contains an invalid sequence.");
                         return false;
