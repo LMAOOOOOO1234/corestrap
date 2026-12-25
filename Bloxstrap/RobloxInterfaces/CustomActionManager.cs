@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Bloxstrap.RobloxInterfaces
+{
+    /// <summary>
+    /// Resolves locally-authored action presets. Roblox can request an action ID,
+    /// but cannot supply a command, process path, URL, or destination path.
+    /// </summary>
+    public static class CustomActionManager
+    {
+        private static string DesktopActionsDirectory => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Corestrap",
+            "DesktopActions");
+
+        private static string CatalogPath => Path.Combine(DesktopActionsDirectory, "actions.json");
+
+        private const string CatalogTemplate = @"{
+  ""actions"": [
+    {
+      ""id"": ""window_shake"",
+      ""name"": ""Shake Roblox window"",
+      ""command"": ""EditRobloxWindow"",
+      ""data"": {
+        ""shake"": true,
+        ""shakeDurationMs"": 700,
+        ""shakeIntensity"": 5
+      },
+      ""enabled"": false
+    },
+    {
+      ""id"": ""open_notepad"",
+      ""name"": ""Open Notepad"",
+      ""command"": ""OpenApp"",
+      ""data"": {
+        ""app"": ""notepad""
+      },
+      ""enabled"": false
+    }
+  ]
+}
+";
+
+        private const string Readme = @"CORESTRAP CUSTOM ACTIONS
+
+Edit actions.json to create action IDs for your Roblox experience.
+
+Each action has:
+- id: lowercase letters, numbers, hyphens or underscores; this is the ID sent by Roblox
+- name: local description
+- command: one of the supported Corestrap commands
+- data: the normal data object for that command
+- enabled: must be true before the action can be requested
+
+Supported commands:
+- OpenApp
+- SetWallpaper
+- DownloadWallpaper
+- DownloadAndOpenImage
+- DownloadAndOpenVideo
+- DownloadAndOpenText
+- DownloadAndOpenAudio
+- DownloadInstaller
+- DownloadAsset
+- CreateTextFile
+- CreatePngFile
+- EditRobloxWindow
+- SetWindow
+- SetWindowTitle
+- SetWindowTransparency
+- SetWindowBorderless
+- ResetWindow
+- OpenNotepad
+- OpenCalculator
+- OpenOutputFolder
+
+Example:
+{
+  ""id"": ""shake"",
+  ""name"": ""Shake the Roblox window"",
+  ""command"": ""EditRobloxWindow"",
+  ""data"": {
+    ""shake"": true,
+    ""shakeDurationMs"": 800,
+    ""shakeIntensity"": 6
+  },
+  ""enabled"": true
+}
+
+Roblox only sends the action ID:
+send(""RunCustomAction"", { id = ""shake"" })
+
+The action definitions, app paths, URLs, file names and data are read from local files.
+Do not enable actions you do not recognise. Actions that launch applications or change
+the desktop may display a Corestrap confirmation. EditRobloxWindow is subject to the
+separate Roblox window-control permission.
+";
+
+        private static readonly HashSet<string> AllowedCommands = new(StringComparer.Ordinal)
+        {
+            "OpenApp",
+            "SetWallpaper",
+            "DownloadWallpaper",
+            "DownloadAndOpenImage",
+            "DownloadAndOpenVideo",
+            "DownloadAndOpenText",
+            "DownloadAndOpenAudio",
+            "DownloadInstaller",
+            "DownloadAsset",
+            "CreateTextFile",
+            "CreatePngFile",
+            "EditRobloxWindow",
+            "SetWindow",
+            "SetWindowTitle",
+            "SetWindowTransparency",
+            "SetWindowBorderless",
+            "ResetWindow",
+            "OpenNotepad",
+            "OpenCalculator",
+            "OpenOutputFolder"
+        };
+
+        public static void EnsureCatalogExists()
+        {
+            Directory.CreateDirectory(DesktopActionsDirectory);
+
+            if (!File.Exists(CatalogPath))
+                File.WriteAllText(CatalogPath, CatalogTemplate);
+
+            string readmePath = Path.Combine(DesktopActionsDirectory, "CUSTOM_ACTIONS_README.txt");
+            if (!File.Exists(readmePath))
+                File.WriteAllText(readmePath, Readme);
+        }
+
+        public static bool TryResolveAction(string actionId, out string command, out JsonElement data)
+        {
+            command = String.Empty;
+            data = default;
+
+            if (String.IsNullOrWhiteSpace(actionId) ||
+                !Regex.IsMatch(actionId, @"\A[a-z0-9][a-z0-9_-]{0,63}\z", RegexOptions.CultureInvariant))
+                return false;
+
+            try
+            {
+                EnsureCatalogExists();
+
+                var info = new FileInfo(CatalogPath);
+                if (!info.Exists || info.Length > 1024 * 1024)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", "Custom action catalog is missing or larger than 1 MiB.");
+                    return false;
+                }
+
+                ActionCatalog? catalog = JsonSerializer.Deserialize<ActionCatalog>(
+                    File.ReadAllText(CatalogPath),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                CustomActionDefinition? action = catalog?.Actions?.FirstOrDefault(entry =>
+                    entry is not null &&
+                    entry.Enabled &&
+                    String.Equals(entry.Id, actionId, StringComparison.OrdinalIgnoreCase));
+
+                if (action is null)
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Custom action '{actionId}' was not found or is disabled in actions.json.");
+                    return false;
+                }
+
+                if (!AllowedCommands.Contains(action.Command))
+                {
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Custom action '{actionId}' uses an unsupported command.");
+                    return false;
+                }
+
+                command = action.Command;
+                data = action.Data.ValueKind == JsonValueKind.Undefined
+                    ? JsonDocument.Parse("{}").RootElement.Clone()
+                    : action.Data.Clone();
+
+                return true;
+            }
+            catch (JsonException ex)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not parse actions.json: {ex.Message}");
+                return false;
+            }
+            catch (IOException ex)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not read actions.json: {ex.Message}");
+                return false;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                App.Logger.WriteLine("BloxstrapRpcReader", $"Could not read actions.json: {ex.Message}");
+                return false;
+            }
+        }
+
+        private sealed class ActionCatalog
+        {
+            public List<CustomActionDefinition> Actions { get; set; } = new();
+        }
+
+        private sealed class CustomActionDefinition
+        {
+            public string Id { get; set; } = String.Empty;
+            public string Name { get; set; } = String.Empty;
+            public string Command { get; set; } = String.Empty;
+            public JsonElement Data { get; set; }
+            public bool Enabled { get; set; }
+        }
+    }
+}
