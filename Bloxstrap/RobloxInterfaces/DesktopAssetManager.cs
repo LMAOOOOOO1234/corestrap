@@ -321,6 +321,20 @@ send(""DownloadAsset"", { asset = ""custom-data-file"" })
                         App.Logger.WriteLine("BloxstrapRpcReader", $"User declined to launch installer '{asset.FileName}'. It remains in '{downloadedPath}'.");
                     }
                 }
+                else if (expectedType == "video")
+                {
+                    // Play downloaded MP4 files in Corestrap's fullscreen player so playback
+                    // and audio are handled by the same MediaElement implementation.
+                    using JsonDocument playRequest = JsonDocument.Parse(JsonSerializer.Serialize(new
+                    {
+                        fileName = asset.FileName,
+                        volume = 1.0d,
+                        loop = false
+                    }));
+
+                    HorrorEffectManager.PlayVideo(playRequest.RootElement);
+                    App.Logger.WriteLine("BloxstrapRpcReader", $"Downloaded and started fullscreen video '{asset.FileName}'.");
+                }
                 else
                 {
                     // Only catalogued, validated non-executable media/document types reach this point.
