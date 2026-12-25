@@ -674,6 +674,10 @@ namespace Bloxstrap.RobloxInterfaces
             {
                 App.Logger.WriteLine("BloxstrapRpcReader", "Action sequence was cancelled or reached its maximum run time.");
             }
+            catch (Exception ex)
+            {
+                App.Logger.WriteException("BloxstrapRpcReader", ex);
+            }
             finally
             {
                 if (ReferenceEquals(_actionSequenceCancellation, cancellation))
